@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#07060f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Vinyl Rabbit">
+<meta name="description" content="Drop a song on the record. The song becomes the road.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<title>Vinyl Rabbit</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-mode="idle">
+<canvas id="gl"></canvas>
+
+<div id="prompt" class="prompt">
+  <div class="tap">Tap the record to drop a song</div>
+  <div class="sub">or drag an audio file here · MP3 · M4A · WAV · OGG</div>
+</div>
+<div id="status" class="status"></div>
+<div id="err" class="err"></div>
+<button id="skip" class="skip">skip ›</button>
+
+<div id="hud" class="hud">
+  <div class="progress"><div id="progressFill"></div></div>
+  <div id="score" class="score">0</div>
+  <div id="combo" class="combo"></div>
+  <div id="judge" class="judge"></div>
+  <button id="meter" class="meter" aria-label="Needle drop"><span id="meterFill" class="fill"></span><span class="lbl">NEEDLE</span></button>
+</div>
+
+<div id="hint" class="hint">
+  <div class="desk"><b>Hold Space</b> dive · <b>← →</b> steer · <b>E</b> needle drop<br>Land on the downslope, on the beat.</div>
+  <div class="touch"><b>Hold</b> dive · <b>drag / tilt</b> steer · <b>two fingers</b> needle drop<br>Land on the downslope, on the beat.</div>
+</div>
+
+<div id="results" class="results">
+  <div class="card">
+    <div class="side">SIDE A · finished</div>
+    <h1 id="rTitle"></h1>
+    <div class="big" id="rScore">0</div>
+    <div class="grid">
+      <div><span id="rPerfect">0</span><label>perfect</label></div>
+      <div><span id="rGreat">0</span><label>great</label></div>
+      <div><span id="rCombo">0</span><label>best combo</label></div>
+      <div><span id="rMotes">0</span><label>light motes</label></div>
+      <div><span id="rSpeed">0</span><label>top speed</label></div>
+      <div><span id="rAcc">0</span><label>timing</label></div>
+    </div>
+    <div class="buttons">
+      <button id="again">Play again</button>
+      <button id="newsong" class="ghost">New song</button>
+    </div>
+  </div>
+</div>
+
+<div id="nogl" class="nogl" hidden>Vinyl Rabbit needs WebGL 2. Try a recent Safari, Chrome or Firefox.</div>
+<input id="file" type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac,.aac" hidden>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
