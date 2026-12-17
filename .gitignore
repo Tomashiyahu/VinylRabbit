@@ -1,2 +1,9 @@
 .DS_Store
 node_modules/
+# the song and the reference videos stay on the computer (copyrighted, and too large for git)
+assets/*.mp3
+assets/*.wav
+assets/*.m4a
+refs/
+*.blend
+*.blend1

@@ -1,0 +1,866 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Vinyl Rabbit — Play Lab</title>
+<meta name="claude:search" content="Vinyl Rabbit play lab: a rhythm runner where a rabbit made of light runs through a dreamlike world of violet clouds and streams of light, built from a song you choose. Steer, take orbs of light on the beat, hold along strings of orbs, jump and glide.">
+<link rel="icon" href="data:,">
+<style>
+  html,body{margin:0;height:100%;background:#0b0a1a;overflow:hidden;touch-action:none;font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#eef}
+  canvas{display:block;width:100vw;height:100vh}
+  #bar{position:fixed;left:12px;top:12px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;user-select:none}
+  #bar button{background:rgba(20,16,40,.66);border:1px solid rgba(255,255,255,.16);color:#eef;border-radius:9px;padding:6px 10px;font-size:13px;cursor:pointer}
+  #bar button.on{background:rgba(110,140,255,.32);border-color:rgba(160,190,255,.55)}
+  #bar span{font-size:12px;opacity:.6;margin-left:6px}
+  #msg{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font-size:15px;pointer-events:none}
+</style>
+<script type="importmap">
+{"imports":{
+  "three":"./three/three.webgpu.js",
+  "three/webgpu":"./three/three.webgpu.js",
+  "three/tsl":"./three/three.tsl.js",
+  "three/addons/":"./three/addons/"
+}}
+</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="bar"><span id="info"></span><span>←/→ steer · Space take the light (hold on long ones) · ↑ jump, hold to glide · ↓ dive onto the downslope</span></div>
+<div id="hud" style="display:none;position:fixed;left:50%;top:44px;transform:translateX(-50%);text-align:center;pointer-events:none"><div id="combo" style="font-size:22px;font-weight:300;letter-spacing:2px;height:26px;text-shadow:0 0 12px #8cf"></div><div style="width:180px;height:2px;background:rgba(255,255,255,.14);margin-top:4px"><div id="ebar" style="height:2px;width:0;background:#bfe6ff;box-shadow:0 0 8px #8cf"></div></div></div>
+<div id="start" style="position:fixed;inset:0;display:flex;align-items:flex-end;justify-content:center;padding-bottom:16vh;pointer-events:none"><div id="res" style="position:absolute;bottom:calc(16vh + 64px);font-size:14px;letter-spacing:1px;opacity:.85;text-shadow:0 0 10px #48f"></div><label id="pick" style="pointer-events:auto;cursor:pointer;background:rgba(20,16,40,.55);border:1px solid rgba(170,200,255,.5);color:#eef;border-radius:26px;padding:12px 26px;font-size:16px;letter-spacing:1px;backdrop-filter:blur(6px)" for="file">Choose a song</label><input id="file" type="file" accept="audio/*" style="display:none"></div>
+<button id="act" style="position:fixed;right:18px;bottom:22px;width:104px;height:104px;border-radius:50%;background:rgba(150,200,255,.22);border:1px solid rgba(190,220,255,.6);color:#eef;font-size:16px;touch-action:none;user-select:none">Light</button>
+<button id="dive" style="position:fixed;right:222px;bottom:22px;width:64px;height:64px;border-radius:50%;background:rgba(110,140,255,.2);border:1px solid rgba(160,190,255,.45);color:#eef;font-size:14px;touch-action:none;user-select:none">Dive</button>
+<div id="progw" style="position:fixed;left:0;top:0;width:100%;height:2px;pointer-events:none"><div id="prog" style="height:2px;width:0;background:rgba(190,230,255,.75);box-shadow:0 0 8px #8cf"></div></div>
+<div id="land" style="position:fixed;left:50%;top:86px;transform:translateX(-50%);font-size:13px;letter-spacing:3px;opacity:0;pointer-events:none;text-shadow:0 0 10px #8cf">CLEAN LANDING</div>
+<button id="jump" style="position:fixed;right:136px;bottom:22px;width:72px;height:72px;border-radius:50%;background:rgba(110,140,255,.25);border:1px solid rgba(160,190,255,.5);color:#eef;font-size:15px;touch-action:none;user-select:none">Jump</button>
+<div id="msg">Loading…</div>
+<script>if(location.protocol==='file:')document.getElementById('msg').innerHTML='<div style="max-width:440px;text-align:center;line-height:1.6;padding:0 20px">This page cannot run when opened straight from the folder.<br>Open it inside Claude, or through a local web server.</div>'</script>
+<script type="module">
+import * as THREE from 'three/webgpu';
+import {Fn,uniform,vec2,vec3,vec4,float,texture,uv,exp,clamp,max,length,dot,mix,smoothstep,pow,abs,normalize,
+        mx_noise_float,If,positionGeometry,normalWorld,positionWorld,cameraPosition,time,pass,fwidth,min,sin,select,hash,step,fract,positionLocal,attribute} from 'three/tsl';
+import {bloom} from 'three/addons/tsl/display/BloomNode.js';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+
+const $=id=>document.getElementById(id);
+const Q=new URLSearchParams(location.search);
+const MANUAL=Q.has('manual');
+const LITE=Q.has('lite')||(!Q.has('full')&&/Android|iPhone|iPad|iPod/.test(navigator.userAgent));   // phones: fewer layers of mountain detail
+
+// ---------- renderer ----------
+const renderer=new THREE.WebGPURenderer({canvas:$('c'),antialias:true});
+renderer.outputColorSpace=THREE.LinearSRGBColorSpace;renderer.toneMapping=THREE.NoToneMapping;
+await renderer.init();
+const camera=new THREE.PerspectiveCamera(60,1,0.4,9000);
+let W=1,H=1;
+
+// ---------- world: night cloud hills with rivers of light (from the Run Lab) ----------
+const scene=new THREE.Scene();const uBaseY=uniform(0),uBeat=uniform(0),uEnergy=uniform(0.3),uBank=uniform(7),uHill=uniform(1.3),uMorph=uniform(0);const TW={bank:7,hill:1.3};
+// ---------- the course: what the song writes into the land (x: the great bends, y: the long rises and falls, z: canyon walls) ----------
+const PN=8192,pathF=new Float32Array(PN*4),pathTex=new THREE.DataTexture(pathF,PN,1,THREE.RGBAFormat,THREE.FloatType);
+for(let j=0;j<PN;j++)pathF[j*4+3]=1.4;pathTex.minFilter=pathTex.magFilter=THREE.NearestFilter;pathTex.generateMipmaps=false;pathTex.needsUpdate=true;
+const CRS={z0:0,dz:1.5},uPz=uniform(new THREE.Vector2(0,1.5));
+const course=(z,c)=>{const x=Math.max(0,Math.min(PN-1.001,(z-CRS.z0)/CRS.dz)),i=Math.floor(x),a=pathF[i*4+c];return a+(pathF[i*4+4+c]-a)*(x-i)};
+const tCourse=Fn(([z])=>{const x=clamp(z.sub(uPz.x).div(uPz.y),0,PN-1.001),i=x.floor();
+  return mix(texture(pathTex,vec2(i.add(0.5).div(PN),0.5)),texture(pathTex,vec2(i.add(1.5).div(PN),0.5)),x.sub(i))});
+const pathX=z=>26*Math.sin(z*0.011)+9*Math.sin(z*0.027+1.7)+course(z,0);
+function hgt(x,z){const dx=x-pathX(z),wl=course(z,2),wd=course(z,3)||1;return TW.bank*(1+0.5*wl)*(1-Math.exp(-dx*dx*(1+0.7*wl)/(260*wd*wd)))+0.8*Math.sin(z*0.035+1.3)+0.3*Math.sin(x*0.11+z*0.05)*Math.sin(z*0.09)+TW.hill*Math.sin(z*0.1+0.5)*(0.6+0.4*Math.sin(z*0.013))+22*Math.sin(z*0.0045+1)+9*Math.sin(z*0.012+2)+course(z,1)}
+function normalAt(x,z){const e=0.15,hx=hgt(x+e,z)-hgt(x-e,z),hz=hgt(x,z+e)-hgt(x,z-e);const n=[-hx,2*e,-hz],l=Math.hypot(...n);return n.map(v=>v/l)}
+const tPathX=Fn(([z])=>sin(z.mul(0.011)).mul(26).add(sin(z.mul(0.027).add(1.7)).mul(9)).add(tCourse(z).x));
+// ---------- the cloud world ----------
+// Everything is one substance: cumulus. Its shape is a height field of billows (rounded heads with creases between them) that
+// drifts slowly with the song. Along the path the heads are low and soft, so the rabbit runs across them and sinks in a little;
+// to the sides they pile up into towers. Footfalls press a dent into the cloud and send a soft swell outward.
+const uFlowT=uniform(0),uNow=uniform(0),uFoot=[...Array(6)].map(()=>uniform(new THREE.Vector4(0,0,-100,0)));
+const bl=q=>abs(mx_noise_float(q));
+// one layer of cumulus: a field of round heads that meet in soft creases (a light cellular noise: nearest of four scattered points)
+const dome=Fn(([q])=>{const i=q.sub(0.5).floor(),f=q.sub(i);let m=float(9);
+  for(const ox of[0,1])for(const oy of[0,1]){const c=i.add(vec2(ox,oy)),hs=fract(sin(vec2(dot(c,vec2(127.1,311.7)),dot(c,vec2(269.5,183.3)))).mul(43758.5453));
+    const r=vec2(ox,oy).add(hs.mul(0.7).add(0.15)).sub(f);m=min(m,dot(r,r))}
+  return float(1).sub(m.mul(1.15))});
+const tCloud=Fn(([p,adx])=>{
+  const d=vec2(uFlowT.mul(0.012),uFlowT.mul(0.008)),cd=length(p.sub(cameraPosition.xz));   // far away only the big forms remain
+  const sm=mx_noise_float(p.mul(0.045).add(d)).mul(0.35).add(mx_noise_float(p.mul(0.13).sub(d.mul(2)).add(4.1)).mul(0.15)).add(0.5);
+  const fb=mix(sm,dome(p.mul(0.12).add(d.mul(2))).mul(0.6).add(dome(p.mul(0.31).sub(d.mul(3)).add(3.1)).mul(0.4)),smoothstep(18,40,adx));
+  const h=fb.sub(0.3).mul(smoothstep(18,40,adx).mul(1.6).add(0.9)).mul(smoothstep(520,260,cd)).toVar(),oc=fb.toVar();
+  for(const f of uFoot){const r=length(p.sub(f.xy)),age=uNow.sub(f.z),ring=r.sub(age.mul(7).add(0.7));
+    h.addAssign(exp(ring.mul(ring).mul(-1.0)).mul(0.5).sub(exp(r.mul(r).mul(-0.45)).mul(0.5)).mul(exp(age.mul(-3))).mul(f.w))}
+  If(adx.greaterThan(110),()=>{
+    const env=smoothstep(110,320,adx),far=smoothstep(150,900,adx);
+    const mass=smoothstep(0.34,0.76,mx_noise_float(p.mul(0.0055).add(d.mul(0.3))).mul(0.5).add(0.5));
+    const d1=dome(p.mul(0.013).add(d)),d2=dome(p.mul(0.036).sub(d).add(7.3)).mul(smoothstep(1500,750,cd)),d3=dome(p.mul(0.1).add(d.mul(2)).add(1.9)).mul(smoothstep(340,170,cd));
+    // each size of head keeps its own real size: great masses carry smaller heads, which carry smaller ones still
+    let small=d2.mul(24).add(d3.mul(8));if(!LITE)small=small.add(dome(p.mul(0.29).add(5.5)).mul(2.6).mul(smoothstep(150,75,cd)));
+    h.addAssign(env.mul(mass.mul(mass).mul(300).add(16).add(far.mul(mass).mul(300))).mul(d1.sub(0.2)).add(env.mul(mass.mul(0.8).add(0.2)).mul(small)));
+    oc.assign(mix(oc,d1.mul(0.4).add(d2.mul(0.35)).add(d3.mul(0.25)),env))});
+  return vec2(h,oc)});
+// the lie of the land under the cloud (what the rabbit actually runs on): x = height, y = distance from the path
+const tBase=Fn(([p])=>{
+  const cs=tCourse(p.y),wd=max(cs.w,0.6);
+  const dx=p.x.sub(sin(p.y.mul(0.011)).mul(26).add(sin(p.y.mul(0.027).add(1.7)).mul(9)).add(cs.x)),adx=abs(dx);
+  const bank=float(1).sub(exp(dx.mul(dx).negate().mul(cs.z.mul(0.7).add(1)).div(wd.mul(wd).mul(260)))).mul(uBank).mul(cs.z.mul(0.5).add(1));
+  const roll=sin(p.y.mul(0.035).add(1.3)).mul(0.8);
+  const lump=sin(p.x.mul(0.11).add(p.y.mul(0.05))).mul(sin(p.y.mul(0.09))).mul(0.3);
+  const floor=bank.add(roll).add(lump).add(sin(p.y.mul(0.1).add(0.5)).mul(uHill).mul(sin(p.y.mul(0.013)).mul(0.4).add(0.6))).add(sin(p.y.mul(0.0045).add(1)).mul(22)).add(sin(p.y.mul(0.012).add(2)).mul(9)).add(cs.y);
+  // the sides: tiers of cloud stepping up from the valley like great terraces (ledges wander along the run), or an open edge
+  const sd=select(dx.greaterThan(0),float(1),float(-1)),ww=wd.mul(26),z=p.y;
+  const jit=k=>mx_noise_float(vec2(z.mul(0.006).add(k*3.7),sd.mul(5).add(k))).mul(9);
+  const ledge=(at,ht)=>smoothstep(at,at.add(13),adx).mul(ht);
+  const n2=mx_noise_float(vec2(z.mul(0.0031),sd.mul(11)));
+  const tier=ledge(ww.add(jit(1)),n2.mul(8).add(17)).add(ledge(ww.add(26).add(jit(2)),mx_noise_float(vec2(z.mul(0.004),sd.mul(7).add(2))).mul(10).add(20))).add(ledge(ww.add(60).add(jit(3)),float(34))).add(smoothstep(ww.add(100),ww.add(260),adx).mul(120));
+  const open=smoothstep(0.18,0.38,mx_noise_float(vec2(z.mul(0.0024).add(40),sd.mul(17))));                              // here the land just ends: a long fall into the cloud sea
+  const fall=smoothstep(ww.sub(2),ww.add(22),adx).mul(-170);
+  return vec2(floor.add(mix(tier,fall,open)),adx.sub(mix(float(0),float(140),open)))});
+// height of the visible cloud (x) and how far up a billow this spot is (y: low in the creases)
+const tHgt2=Fn(([p])=>{const b=tBase(p),cl=tCloud(p,b.y);return vec2(b.x.add(cl.x),cl.y)});
+const tHgt=Fn(([p])=>tHgt2(p).x);
+const skyCol=Fn(([d])=>{
+  const t=clamp(d.y.mul(0.5).add(0.5),0,1);
+  // deep space overhead, a violet glow where the cloud meets it
+  const lo=vec3(0.66,0.83,1.0),mid=vec3(0.40,0.66,1.0),hi=vec3(0.07,0.26,0.86);   // a luminous day above the clouds: a glowing horizon under deep clear blue
+  return select(t.lessThan(0.55),mix(lo,mid,smoothstep(0.35,0.55,t)),mix(mid,hi,smoothstep(0.55,0.86,t)))});
+const SUN=vec3(0.35,0.18,0.9).normalize();
+const silList=[];const uSil=uniform(0.38),uRim=uniform(1);const uWorld=uniform(1.0),uCoh=uniform(1),uPush=uniform(0),uLand=uniform(0),uPool=uniform(new THREE.Vector3(0,-999,0));
+// haze lies in the valleys; the high peaks stand clear of it, so the far ranges read as far
+const fogged=Fn(([c])=>{const v=positionWorld.sub(cameraPosition);const hk=exp(max(positionWorld.y.sub(uBaseY).sub(25),0).mul(-0.0075));
+  const f=clamp(float(1).sub(exp(length(v).mul(hk.mul(0.0009).add(0.0006)).negate())),0,1);return mix(c,skyCol(normalize(v)).mul(uWorld),f)});
+
+// sky dome that follows the camera
+const sky=new THREE.Mesh(new THREE.SphereGeometry(500,32,16),new THREE.MeshBasicNodeMaterial({side:THREE.BackSide,depthWrite:false}));
+sky.material.colorNode=Fn(()=>{const d=normalize(positionWorld.sub(cameraPosition));
+  const c=d.mul(300).floor();const h=hash(c.x.mul(7.13).add(c.y.mul(13.7)).add(c.z.mul(3.31)));
+  const neb=mx_noise_float(d.mul(2.1).add(vec3(3,1,7))).mul(0.5).add(0.5),neb2=mx_noise_float(d.mul(5.5).add(vec3(0,4,2))).mul(0.5).add(0.5);
+  const cloudy=neb.pow(3).mul(neb2.mul(0.6).add(0.4));                                                   // drifts of star-dust
+  const star=step(float(0.9935).sub(cloudy.mul(0.012)),h).mul(smoothstep(0.3,0.75,d.y)).mul(hash(c.x.add(c.z.mul(5.0))).pow(2).mul(1.1).add(0.18)).mul(0.5);   // a few sparks of starlight high up, even by day
+  return skyCol(d).add(vec3(1,1,1).mul(star)).add(vec3(1,1,1).mul(cloudy).mul(smoothstep(0.0,0.4,d.y)).mul(0.35)).add(vec3(0.25,0.25,0.2).mul(exp(d.y.mul(d.y).mul(-16))).mul(uEnergy.mul(0.5).add(uBeat.mul(0.2)))).mul(uWorld)})();
+sky.renderOrder=-1;sky.frustumCulled=false;scene.add(sky);
+
+// terrain: three nested grids that travel with the rabbit and are shaped on the GPU — fine underfoot, then the valley, then the far towers
+const uOrb=uniform(new THREE.Vector3(0,0,0));
+const KEY=vec3(0.42,0.5,0.76).normalize();   // the light comes from ahead and above, so the heads of the cloud are lit along their edges
+const terrCol=Fn(()=>{
+  const w=positionWorld,p=w.xz,V=cameraPosition.sub(w),dist=length(V),Vn=V.div(dist),e=max(float(0.75),dist.mul(0.004));
+  const s0=tHgt2(p),n=normalize(vec3(s0.x.sub(tHgt(p.add(vec2(e,0)))),e,s0.x.sub(tHgt(p.add(vec2(0,e))))));
+  const dx=w.x.sub(tPathX(w.z));
+  const nearK=exp(dist.mul(-0.012));
+  const occ=smoothstep(0.25,0.9,s0.y);                                                                      // 0 down in the folds, 1 on the swells
+  const wrap=clamp(dot(n,KEY).mul(0.6).add(0.4),0,1);
+  // the cloud is light, like the rabbit: a slow smoke of it, with brighter threads that drift and curl
+  const wisp=mx_noise_float(p.mul(0.035).add(vec2(uFlowT.mul(0.02),0))).mul(0.5).add(0.5);
+  const alt=smoothstep(8,140,w.y.sub(uBaseY));
+  // the valley floor: a smooth carpet of deeper sky-blue cloud combed by the wind of the run (so the rabbit of light stands out on it)
+  const floorK=float(1).sub(smoothstep(16,38,abs(dx)));
+  const comb=mx_noise_float(vec3(w.x.mul(0.9),w.z.mul(0.07),uFlowT.mul(0.3))).mul(0.5).add(0.5);
+  const streak=comb.pow(3).mul(nearK).mul(floorK);
+  const lum=wrap.mul(wrap).mul(0.75).mul(occ.mul(0.7).add(0.3)).add(occ.mul(occ).mul(0.3)).add(alt.mul(0.3)).add(wisp.mul(0.08));
+  const steep=smoothstep(0.35,0.8,float(1).sub(n.y));
+  const sy=w.y.add(mx_noise_float(p.mul(0.03)).mul(2.5)),band=fract(sy.mul(0.16)),strat=smoothstep(0.0,0.1,band).mul(smoothstep(0.45,0.25,band));
+  const shadow=vec3(0.10,0.27,0.84),mid=vec3(0.40,0.64,1.0),light=vec3(0.97,0.99,1.0);
+  let col=mix(shadow,mid,smoothstep(0.16,0.36,lum));
+  col=mix(col,light,smoothstep(0.5,0.72,lum));
+  col=mix(col,mix(col,vec3(0.16,0.40,0.95),0.85).add(vec3(1,1,1).mul(streak).mul(0.16)),floorK);
+  col=mix(col,col.mul(0.86).add(vec3(1,1,1).mul(strat).mul(0.14)),steep);                                       // broad bands of light along the terrace faces
+  const rim=pow(float(1).sub(max(dot(n,Vn),0)),2.5);
+  col=col.add(vec3(0.9,0.97,1.0).mul(rim).mul(0.22));
+  col=col.mul(uBeat.mul(0.08).add(0.96)).add(vec3(0.5,0.7,1.0).mul(wisp).mul(uEnergy.mul(0.06).add(uBeat.mul(0.06))));
+  const pd=w.xz.sub(uPool.xz),pr=dot(pd,pd);
+  const pool=vec3(0.55,0.72,1.0).mul(exp(pr.mul(-0.35)).mul(0.1).add(exp(pr.mul(-1.4)).mul(uLand).mul(0.35)));
+  const od=w.xz.sub(uOrb.xy),orbL=vec3(0.4,0.66,1.0).mul(exp(dot(od,od).mul(-0.07))).mul(uOrb.z);   // the next orb lights the cloud beneath it
+  return fogged(col.mul(uWorld).add(pool).add(orbL))})();
+const LAYERS=[[200,0.9,0.3,0],[160,7,0.36,1.2],[LITE?110:160,LITE?70:48,0.42,6]].map(([N,S,fw,drop],li)=>{
+  const pos=[],ix=[];for(let j=0;j<=N;j++)for(let i=0;i<=N;i++)pos.push((i-N/2)*S,0,(j-N/2)*S);
+  for(let j=0;j<N;j++)for(let i=0;i<N;i++){const a=j*(N+1)+i;ix.push(a,a+N+1,a+1,a+1,a+N+1,a+N+2)}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setIndex(ix);
+  const uO=uniform(new THREE.Vector2()),m=new THREE.MeshBasicNodeMaterial();
+  m.positionNode=Fn(()=>{const p=positionLocal.xz.add(uO);return vec3(p.x,tHgt(p).sub(drop),p.y)})();
+  m.colorNode=terrCol;
+  const t=new THREE.Mesh(g,m);t.frustumCulled=false;t.renderOrder=li;scene.add(t);
+  return{uO,S,ahead:N*S*fw}});
+// wisps of cloud kicked up where the rabbit lands
+const kicks=[];{const m=new THREE.SpriteNodeMaterial({transparent:true,depthWrite:false});m.colorNode=vec3(1,1,1);
+ m.opacityNode=Fn(()=>{const q=uv().mul(2).sub(1);const r=max(float(1).sub(dot(q,q)),0);return r.mul(r).mul(0.28)})();
+ for(let i=0;i<36;i++){const sp=new THREE.Sprite(m);sp.visible=false;scene.add(sp);kicks.push({s:sp,age:9,life:1,v:new THREE.Vector3(),sz:1})}}
+let footI=0,kickI=0;
+function footfall(x,y,z,k,bx,bz){uFoot[footI=(footI+1)%uFoot.length].value.set(x,z,uNow.value,k);
+  for(let i=0,n=k>1?5:2;i<n;i++){const q=kicks[kickI=(kickI+1)%kicks.length];q.age=0;q.life=0.5+Math.random()*0.5;q.sz=(0.7+Math.random()*0.8)*Math.min(1.8,0.7+k*0.5);
+    q.s.position.set(x+(Math.random()-0.5)*1.2,y+0.25,z+(Math.random()-0.5)*1.2);q.v.set(bx*3+(Math.random()-0.5)*2.5,1.2+Math.random()*1.6,bz*3+(Math.random()-0.5)*2.5);q.s.visible=true}}
+function burst(x,y,z){for(let i=0;i<8;i++){const q=kicks[kickI=(kickI+1)%kicks.length];q.age=0;q.life=0.28+Math.random()*0.3;q.sz=0.9+Math.random()*0.7;
+  q.s.position.set(x+(Math.random()-0.5)*0.9,y+Math.random(),z);q.v.set((Math.random()-0.5)*3,8+Math.random()*7,st.speed*0.7);q.s.visible=true}}   // a flare of light where an orb is taken
+function kicksStep(dt){for(const q of kicks){if(q.age>=q.life){q.s.visible=false;continue}q.age+=dt;const a=Math.min(1,q.age/q.life);
+  q.s.position.addScaledVector(q.v,dt);q.v.multiplyScalar(Math.exp(-dt*2.2));q.s.scale.setScalar(q.sz*(0.5+2.2*a)*Math.sqrt(1-a))}}
+
+// floating cloud puffs for parallax
+const NP=320,puffs=[];
+{const m=new THREE.SpriteNodeMaterial({transparent:true,depthWrite:false});
+ m.colorNode=vec3(0.95,0.98,1.0);
+ m.opacityNode=Fn(()=>{const q=uv().mul(2).sub(1);const r=max(float(1).sub(dot(q,q)),0);return r.mul(r).mul(0.32).mul(exp(length(positionWorld.sub(cameraPosition)).mul(-0.012)))})();
+ for(let i=0;i<NP;i++){const s=new THREE.Sprite(m);scene.add(s);puffs.push(s)}}
+function seedPuff(s,cz,far){const z=cz+(far?60+Math.random()*90:(Math.random()*150-20));const side=(Math.random()<0.5?-1:1)*(4+Math.random()*16);
+  const x=pathX(z)+side;s.position.set(x,hgt(x,z)+2+Math.random()*16,z);s.scale.setScalar((1.5+Math.random()*4)*1.1)}
+puffs.forEach(s=>seedPuff(s,0,false));
+
+// ---------- the rabbit ----------
+const SCALE=4.0, FOOT=0.149, STRIDE=0.48*SCALE; // model units → world; one authored cycle covers 0.48 model units
+const NATURAL=STRIDE/0.3333;                     // ground speed at which the cycle plays at 1×
+// ---- the gait: a real bounding run instead of a gliding car.
+// Each loop covers LOOP world units. While paws are on the ground the body moves exactly as fast as the authored paws
+// sweep back (feet stay planted); the rest of the distance is covered in the air, so every push throws the rabbit forward.
+const LOOP=1.0,FOOTSWEEP=0.33;                    // distances are per unit loop length (scaled each frame by the stride for the current speed)
+// stride rhythm: about three bounds a second at running speed — faster pace makes each bound longer, not slower
+const cadence=sp=>(2.0+sp*0.022)*0.78;
+const CONTACTS=[[0.9,1.1],[0.5,0.69]];   // measured from the paws of Run_longbound_v3          // hind paws down (wraps past 1), fore paws down — measured from the model
+const FLIGHTS=[[0.11,0.5,0.26],[0.69,0.9,0.08]];  // long, low bounds — distance over height // airborne windows with leap height (world units at full speed)
+const GAIT=(()=>{const N=2048,ss=(a,b,t)=>{t=Math.min(1,Math.max(0,(t-a)/(b-a)));return t*t*(3-2*t)};
+  const c=new Float32Array(N);
+  for(let i=0;i<N;i++){const ph=(i+0.5)/N;let k=0;for(const[a,b]of CONTACTS)for(const q of[ph,ph+1])k=Math.max(k,ss(a-0.06,a+0.06,q)*(1-ss(b-0.06,b+0.06,q)));c[i]=k}
+  // Gentle, smooth re-timing: the pose plays a little quicker through ground contact and a little slower in the air
+  // (never more than 2:1, with soft transitions), and the body eases between a slower stance and a faster flight.
+  const D=new Float32Array(N+1),T=new Float32Array(N+1);
+  for(let i=0;i<N;i++){const r=1,sp=1.12-0.34*c[i];T[i+1]=T[i]+1/r/N;D[i+1]=D[i]+sp/r/N}
+  const Tt=T[N],Dt=D[N];for(let i=0;i<=N;i++)D[i]*=LOOP/Dt;
+  const inv=new Float32Array(N+1);let j=0;
+  for(let i=0;i<=N;i++){const tg=i/N*Tt;while(j<N&&T[j+1]<tg)j++;const f=(tg-T[j])/((T[j+1]-T[j])||1);inv[i]=(j+f)/N}
+  const lerp=(A,x)=>{const y=x*N,i=Math.min(N-1,Math.floor(y));return A[i]+(A[i+1]-A[i])*(y-i)};
+  return{phi:u=>{u=((u%1)+1)%1;return lerp(inv,u)},dist:ph=>lerp(D,ph),time:ph=>lerp(T,ph)/Tt}})();
+const PHI=GAIT.phi;
+// leap height: a smooth swell across each airborne window (no kink at take-off or landing)
+function hopAt(ph){let y=0,dy=0;for(const[a,b,h]of FLIGHTS)if(ph>a&&ph<b){const ta=GAIT.time(a),tb=GAIT.time(b),t=(GAIT.time(ph)-ta)/(tb-ta),sn=Math.sin(Math.PI*t);y+=h*sn*sn;dy+=h*Math.PI*Math.sin(2*Math.PI*t)/(tb-ta)}return[y,dy]}
+let rabbit=null;
+const _eq=new THREE.Quaternion(),_erq=new THREE.Quaternion(),_ev=new THREE.Vector3(),_ea=new THREE.Quaternion(),_eb=new THREE.Quaternion();
+// Ears as damped spring chains driven by what the head feels: stride bounce, jumps and landings, braking, turning, plus wind flutter.
+function earPhysics(R,dt,st,t){
+  if(dt<=0)return;
+  const v=[Math.sin(st.yaw)*st.speed,st.vyW||0,Math.cos(st.yaw)*st.speed];
+  if(!R.prevV)R.prevV=v;
+  const ag=[0,1,2].map(i=>Math.max(-90,Math.min(90,(v[i]-R.prevV[i])/dt)));R.prevV=v;ag[1]+=20;
+  const k=1-Math.exp(-dt/0.06);R.gacc=R.gacc.map((x,i)=>x+(ag[i]-x)*k);
+  const m=R.root.matrix.elements,col=c=>{const u=[m[c*4],m[c*4+1],m[c*4+2]];const l=Math.hypot(...u);return u.map(x=>x/l)};
+  const AX=[col(0),col(1),col(2)];const gm=AX.map(ax=>ax[0]*R.gacc[0]+ax[1]*R.gacc[1]+ax[2]*R.gacc[2]);gm[1]-=20;
+  const N=R.headAcc.length,rate=st.loopRate*R.dur,S=SCALE*rate*rate*(st.air?0:1);
+  const n=8,h2=dt/n,lim=(x,mx)=>mx*Math.tanh(x/mx);
+  R.ears.forEach((ch,si)=>ch.forEach((e,i)=>{for(let s=0;s<n;s++){
+      const u=st.ph-(st.air?0:dt*(n-s)/n*st.loopRate),ph=(((u%1)+1)%1)*N;const j=Math.floor(ph),fr=ph-j;
+      const A=R.headAcc[j%N],B=R.headAcc[(j+1)%N];const an=[0,1,2].map(c=>(A[c]+(B[c]-A[c])*fr)*S*0.55);
+      const am=[gm[0]+an[0],gm[1]+an[1],gm[2]+an[2]];
+      const fp=lim(0.6*am[0]-0.35*am[1],120),fl=-lim(am[2],90);
+      const tt=t-dt*(n-s)/n;
+      const wind=st.speed*st.speed*0.1*(Math.sin(tt*(23+7*i)+si*2.1+i)+0.6*Math.sin(tt*(37+5*i)+si*0.7));
+      const par=i?ch[i-1]:null;
+      const ap=e.gain*(fp+wind)*3-e.w*e.w*e.p-2*e.z*e.w*e.pv+(par?0.5*(par.pv-e.pv)*e.w:0);
+      const al=e.gain*(fl*6+wind*1.2)-e.w*e.w*e.l-2*e.z*e.w*e.lv+(par?0.5*(par.lv-e.lv)*e.w:0);
+      e.pv+=ap*h2;e.p+=e.pv*h2;e.lv+=al*h2;e.l+=e.lv*h2}
+    e.p=e.p>0?lim(e.p,0.3):lim(e.p,0.6);e.l=lim(e.l,0.45)}));
+  R.root.updateMatrixWorld(true);R.root.getWorldQuaternion(_erq).invert();
+  for(const ch of R.ears)for(const e of ch){
+    e.bone.parent.getWorldQuaternion(_eq);_eq.premultiply(_erq).multiply(e.rest).invert();
+    _ea.setFromAxisAngle(_ev.set(0,0,1).applyQuaternion(_eq).normalize(),e.p);
+    _eb.setFromAxisAngle(_ev.set(1,0,0).applyQuaternion(_eq).normalize(),e.l);
+    e.bone.quaternion.copy(e.rest).multiply(_ea).multiply(_eb);e.bone.updateMatrixWorld(true)}
+}
+// turn a bone about a world axis on top of its animated pose (spine bending into turns, head staying level)
+const _tq=new THREE.Quaternion(),_tp=new THREE.Quaternion(),_tr=new THREE.Quaternion(),_tax=new THREE.Vector3();
+function twist(b,ax,ang){if(!b||!ang)return;b.getWorldQuaternion(_tq);b.parent.getWorldQuaternion(_tp);
+  _tr.setFromAxisAngle(_tax.fromArray(ax).normalize(),ang);b.quaternion.copy(_tp.invert()).multiply(_tr).multiply(_tq);b.updateMatrixWorld(true)}
+
+const MOTES=320,mote=[];
+const moteMat=new THREE.MeshBasicNodeMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending});
+moteMat.colorNode=Fn(()=>{const r=length(uv().sub(0.5)).mul(2);const f=smoothstep(1,0,r);return vec3(0.42,0.82,1.0).mul(f.pow(2).mul(0.55)).add(vec3(1,1,1).mul(f.pow(7).mul(1.3)))})();
+const motes=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1),moteMat,MOTES);motes.frustumCulled=false;
+for(let i=0;i<MOTES;i++){mote.push({life:0,age:1,p:new THREE.Vector3(),v:new THREE.Vector3(),sz:0,ph:0,tw:0});motes.setColorAt(i,new THREE.Color(0,0,0))}
+motes.visible=false;
+const _m4=new THREE.Matrix4(),_mv=new THREE.Vector3(),_ms=new THREE.Vector3(),_mc=new THREE.Color();let moteAcc=0,emitIdx=null;
+const maskScene=new THREE.Scene();
+async function loadRabbit(){
+  const r=await (await fetch('rabbit.json')).json();
+  const pad=(u,v)=>{const n=(4-u.length%4)%4;if(!n)return u;const o=new Uint8Array(u.length+n).fill(v);o.set(u);return o};
+  const js=pad(new TextEncoder().encode(JSON.stringify(r.gltf)),0x20);
+  const s=atob(r.bin);let bin=new Uint8Array(s.length);for(let i=0;i<s.length;i++)bin[i]=s.charCodeAt(i);bin=pad(bin,0);
+  const buf=new ArrayBuffer(12+8+js.length+8+bin.length),dv=new DataView(buf),u8=new Uint8Array(buf);
+  dv.setUint32(0,0x46546C67,true);dv.setUint32(4,2,true);dv.setUint32(8,buf.byteLength,true);
+  dv.setUint32(12,js.length,true);dv.setUint32(16,0x4E4F534A,true);u8.set(js,20);
+  const o=20+js.length;dv.setUint32(o,bin.length,true);dv.setUint32(o+4,0x004E4942,true);u8.set(bin,o+8);
+  // load the model's picture through an ordinary image element (some hosts, such as a page inside Claude, do not let a page fetch its own blob)
+  const cib=self.createImageBitmap;self.createImageBitmap=undefined;
+  try{return await new Promise((res,rej)=>new GLTFLoader().parse(buf,'',res,rej))}finally{self.createImageBitmap=cib}
+}
+async function setupRabbit(){
+  const gltf=await loadRabbit();
+  const root=new THREE.Group();root.matrixAutoUpdate=false;root.add(gltf.scene);scene.add(root);
+  let mesh=null;gltf.scene.traverse(o=>{if(o.isSkinnedMesh&&!mesh)mesh=o});
+  mesh.frustumCulled=false;
+  mesh.geometry.computeBoundingBox();const bb=mesh.geometry.boundingBox;
+  const xF=bb.min.x,xB=bb.max.x,yLo=bb.min.y,yHi=bb.max.y;
+  const g=positionGeometry;
+  const along=clamp(g.x.sub(xF).div(xB-xF),0,1),top=clamp(g.y.sub(yLo).div(yHi-yLo),0,1);
+  const front=float(1).sub(smoothstep(0.2,0.6,along));
+  const ears=smoothstep(0.66,0.86,top).mul(float(1).sub(smoothstep(0.3,0.55,along)));
+  const rimOf=()=>{const n=normalize(normalWorld),V=normalize(cameraPosition.sub(positionWorld));return float(1).sub(abs(dot(n,V)))};
+  // the visible rabbit: only a faint line of light on its outline (the fluid does the rest)
+  const furMap=mesh.material.map;
+  const vis=new THREE.MeshBasicNodeMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending});
+  // Ori: a white core that faces you, cyan where the form turns away, lit from above, with veins of light flowing back over it
+  vis.colorNode=Fn(()=>{const n=normalize(normalWorld),V=normalize(cameraPosition.sub(positionWorld));
+    const fc=abs(dot(n,V)),core=fc.pow(1.6),topL=smoothstep(-0.5,0.9,n.y);
+    const q=positionGeometry.mul(vec3(9,11,11)).add(vec3(time.mul(2.6),time.mul(-0.6),0));
+    const vein=float(1).sub(abs(mx_noise_float(q))).pow(9).add(float(1).sub(abs(mx_noise_float(q.mul(2.3).add(5)))).pow(12).mul(0.6));
+    const base=mix(vec3(0.16,0.5,0.95),vec3(1,1,1),core.mul(0.65).add(topL.mul(0.35)).min(1));
+    const ln=(c,wd)=>float(1).sub(smoothstep(0,fwidth(fc).mul(wd).add(1e-4),abs(fc.sub(c))));
+    const sketch=ln(0.36,1.3).add(ln(0.16,1.0).mul(0.7)).min(1).mul(float(0.75).add(vein.mul(0.6)));
+    const tx=texture(furMap,uv()),L=dot(tx.rgb,vec3(0.3,0.59,0.11));
+    const fur=smoothstep(0.62,0.95,L).pow(1.5);                                   // the light strokes of the real fur
+    const ink=smoothstep(0.32,0.12,L);                                            // eyes, nose, seams: the dark accents
+    const rim=float(1).sub(fc);
+    let c=vec3(0.18,0.5,1.0).mul(0.07).add(vec3(0.55,0.85,1.0).mul(fur).mul(core.mul(0.6).add(0.26)));
+    c=c.add(vec3(0.35,0.75,1.0).mul(rim.pow(2.2)).mul(0.75));                    // glass-like edge glow
+    c=c.add(vec3(0.82,0.96,1.0).mul(sketch).mul(0.2)).add(vec3(0.7,0.95,1.0).mul(vein).mul(0.03));
+    return c.mul(float(1).sub(ink.mul(0.85))).add(vec3(0.05,0.12,0.3).mul(ink))})();
+  vis.opacityNode=float(1);
+  mesh.material=vis;
+  // the ink source: R = how much light it pours into the fluid, G = heat (white core), B = outline (details)
+  const mm=new THREE.MeshBasicNodeMaterial();
+  mm.colorNode=Fn(()=>{
+    const rim=smoothstep(0.45,0.95,rimOf());
+    const flick=mx_noise_float(g.mul(vec3(4.5,5.5,5.5)).add(vec3(time.mul(-2.4),time.mul(0.5),time.mul(0.3)))).mul(0.5).add(0.5);
+    const ink=float(0.12).add(ears.mul(0.25)).mul(float(1).sub(front.mul(0.65))).mul(flick.mul(0.8).add(0.5));
+    const pulse=smoothstep(0.35,0.75,mx_noise_float(g.mul(vec3(4.5,5.2,5.2)).add(vec3(time.mul(-3.2),time.mul(1.4),0))).mul(0.5).add(0.5));
+    const fil=float(1).sub(abs(mx_noise_float(g.mul(vec3(13,17,17)).add(vec3(time.mul(-4.5),time.mul(2.2),time.mul(0.7)))))).pow(4);
+    const fil2=float(1).sub(abs(mx_noise_float(g.mul(vec3(29,36,36)).add(vec3(time.mul(-7),time.mul(3.1),time.mul(1.3)))))).pow(5);
+    const rear=smoothstep(0.4,0.8,along);
+    const emit=max(smoothstep(0.5,1.15,positionWorld.y.sub(uBaseY)).mul(smoothstep(-0.35,0.35,normalWorld.y).mul(0.75).add(0.25)).mul(front.mul(-0.45).add(1)),rear.mul(0.95));
+    const heat=float(0.5).add(rear.mul(0.45)).add(ears.mul(0.15)).mul(pulse.mul(0.9).add(0.25));
+    return vec3(ink.mul(fil.mul(0.2).add(1.1)).mul(emit.mul(0.85).add(0.15)).add(rim.mul(0.5)),heat.mul(fil.mul(0.2).add(1.2)).mul(emit).add(rim.mul(0.4).mul(emit.mul(0.7).add(0.3))),rim.mul(ears.mul(0.6).add(0.7)))})();
+  const sm=new THREE.SkinnedMesh(mesh.geometry,mm);sm.bind(mesh.skeleton,mesh.bindMatrix);sm.frustumCulled=false;sm.matrixAutoUpdate=false;{const C=vec3(0.0,-0.03,0.0),orb=p=>mix(p,C.add(normalize(p.sub(C)).mul(0.085)),uMorph);vis.positionNode=orb(positionLocal);mm.positionNode=orb(positionLocal)}
+  maskScene.add(sm);
+  const byName=n=>gltf.animations.find(a=>a.name===n)||gltf.animations[0];const clip=byName('Run'),mixer=new THREE.AnimationMixer(gltf.scene),action=mixer.clipAction(clip);action.play();const actJump=mixer.clipAction(byName('Jump')),actLand=mixer.clipAction(byName('Land'));actJump.play();actLand.play();actJump.setEffectiveWeight(0);actLand.setEffectiveWeight(0);
+  const bone=n=>gltf.scene.getObjectByName(THREE.PropertyBinding.sanitizeNodeName(n));
+  const SPL=[['toe.L',0.03],['toe.R',0.03],['hand.L',0.028],['hand.R',0.028],['ear.04.L',0.02],['ear.04.R',0.02],['ear.02.L',0.022],['ear.02.R',0.022],
+             ['tail.02',0.03],['head',0.04],['pelvis',0.05],['chest',0.05]].map(([n,r])=>({b:bone(n),r,prev:null}));
+  {const P=mesh.geometry.attributes.position,W=[],I=[];let tot=0;
+   for(let i=0;i<P.count;i+=3){const al=(P.getX(i)-xF)/(xB-xF),tp=(P.getY(i)-yLo)/(yHi-yLo);const w=0.15+Math.max(0,al-0.35)*1.6+Math.max(0,tp-0.55)*2.2;tot+=w;W.push(tot);I.push(i)}
+   emitIdx=[];for(let k=0;k<900;k++){const r=Math.random()*tot;let lo=0,hi=W.length-1;while(lo<hi){const m=(lo+hi)>>1;if(W[m]<r)lo=m+1;else hi=m}emitIdx.push(I[lo])}}
+  const dur=clip.duration,head=bone('head');
+  const NA=64,PA=[];for(let i=0;i<NA;i++){action.time=i/NA*dur;mixer.update(0);gltf.scene.updateMatrixWorld(true);PA.push(head.getWorldPosition(new THREE.Vector3()).toArray())}
+  const hA=dur/NA,headAcc=PA.map((p,i)=>{const a=PA[(i+NA-1)%NA],b=PA[(i+1)%NA];return[0,1,2].map(k=>(b[k]-2*p[k]+a[k])/(hA*hA))});
+  const earCh=['R','L'].map((sd,si)=>[1,2,3,4].map(i=>{const b=bone(`ear.0${i}.${sd}`);
+    const tr=clip.tracks.find(k=>k.name===b.name+'.quaternion');let q=[0,0,0,0];
+    if(tr){const n=tr.values.length/4,ref=Array.from(tr.values.subarray(0,4));for(let k=0;k<n;k++){let a=Array.from(tr.values.subarray(k*4,k*4+4));if(a[0]*ref[0]+a[1]*ref[1]+a[2]*ref[2]+a[3]*ref[3]<0)a=a.map(v=>-v);q=q.map((v,j)=>v+a[j])}}
+    else q=b.quaternion.toArray();
+    const w=2*Math.PI*([5.2,4.4,3.7,3.1][i-1]*(si?0.9:1)),z=[0.28,0.22,0.18,0.15][i-1]*(si?0.92:1);
+    return{bone:b,rest:new THREE.Quaternion().fromArray(q).normalize(),w,z,p:0,pv:0,l:0,lv:0,gain:(1+0.45*(i-1))*(si?1.08:1)}}));
+  rabbit={gltf,root,mesh,sm,mixer,action,headAcc,ears:earCh,gacc:[0,20,0],prevY:null,prevVY:0,dur:clip.duration,SPL,toeL:bone('toe.L'),toeR:bone('toe.R'),handL:bone('hand.L'),handR:bone('hand.R'),actJump,actLand,jumpDur:byName('Jump').duration,landDur:byName('Land').duration,pelvis:bone('pelvis'),chest:bone('chest'),head:bone('head'),tail:bone('tail.01')};
+}
+
+// ---------- the fluid (2D, in screen space around the rabbit) ----------
+const SIM_H=320,DYE_H=1024,WIN_A=1.6,WIN_UNITS=2.6;   // window: 4.6 world units tall around the rabbit
+const RT=(w,h,depth=false)=>{const r=new THREE.RenderTarget(w,h,{type:THREE.HalfFloatType,depthBuffer:depth});
+  r.texture.minFilter=r.texture.magFilter=THREE.LinearFilter;r.texture.wrapS=r.texture.wrapT=THREE.ClampToEdgeWrapping;r.texture.generateMipmaps=false;return r};
+let sw=2,sh=2,dw=2,dh=2;
+const velA=RT(2,2),velB=RT(2,2),curlRT=RT(2,2),divRT=RT(2,2),pA=RT(2,2),pB=RT(2,2),dyeA=RT(2,2),dyeB=RT(2,2),maskRT=RT(2,2,true);
+const uSimTx=uniform(new THREE.Vector2()),uDyeTx=uniform(new THREE.Vector2()),uAsp=uniform(1),uDt=uniform(1/60),uT=uniform(0);
+const uGust=uniform(new THREE.Vector2()),uWind=uniform(new THREE.Vector2()),uCtr=uniform(new THREE.Vector2(0.5,0.5)),uToward=uniform(0),uWc=uniform(new THREE.Vector2(0.5,0.5)),uWh=uniform(new THREE.Vector2(0.5,0.5)),uShift=uniform(new THREE.Vector2()),uFlow=uniform(new THREE.Vector2()),uTurb=uniform(1),uGround=uniform(2),uTng=uniform(new THREE.Vector2(0,-1));
+const NS=12,uSp=[...Array(NS)].map(()=>uniform(new THREE.Vector4(-9,-9,0,0))),uSr=[...Array(NS)].map(()=>uniform(0.03));
+const uBurst=[0,1,2].map(()=>uniform(new THREE.Vector4(-9,-9,0,0.04)));   // pos.xy, strength, radius
+const S=(rt,p)=>texture(rt.texture,p);
+// the window must never show: anything sampled from outside it is empty (no clamped edge smears),
+// and everything fades away on an oval well inside its border
+const inWin=c=>smoothstep(0.0,0.004,c.x).mul(smoothstep(1.0,0.996,c.x)).mul(smoothstep(0.0,0.004,c.y)).mul(smoothstep(1.0,0.996,c.y));
+const ovalR=p=>length(p.sub(0.5).mul(2));
+const edgeLife=(p,dt,k)=>exp(dt.mul(k).mul(smoothstep(0.84,0.98,ovalR(p))).negate());
+// the flame belongs to the body: distance from the rabbit (window-height units; 0.1 ≈ half a rabbit, 0.3 ≈ 1.5 world units)
+const bodyD=p=>length(p.sub(uCtr).mul(vec2(uAsp,1)));
+// a candle flame: a round base on the body that narrows to one pointed tip along the flame's axis; outside that teardrop the light dies quickly
+const uAx=uniform(new THREE.Vector2(0,-1));
+const bodyLife=(p,dt)=>{const rel=p.sub(uCtr).mul(vec2(uAsp,1)),al=dot(rel,uAx),pr=length(rel.sub(uAx.mul(al)));
+  const r0=0.21,L=0.44,t=clamp(al.div(L),0,1);
+  const w=max(mix(float(r0).mul(float(1).sub(t).pow(0.75)),float(r0*r0).sub(al.mul(al)).max(0).sqrt(),smoothstep(0.0,-0.02,al)),0.012);
+  const j=mx_noise_float(vec3(p.mul(vec2(uAsp,1)).mul(7),uT.mul(1.3))).mul(0.22);
+  return exp(dt.mul(11).mul(smoothstep(0.85,1.45,pr.div(w).add(j).add(smoothstep(L*0.9,L*1.1,al).mul(2)))).negate())};
+const M=node=>{const m=new THREE.NodeMaterial();m.fragmentNode=node;m.blending=THREE.NoBlending;m.depthTest=false;m.depthWrite=false;return m};
+const quad=new THREE.QuadMesh();
+const run=(mat,rt)=>{quad.material=mat;renderer.setRenderTarget(rt);quad.render(renderer)};
+const nb=(rt,p,tx)=>({L:S(rt,p.sub(vec2(tx.x,0))),R:S(rt,p.add(vec2(tx.x,0))),B:S(rt,p.sub(vec2(0,tx.y))),T:S(rt,p.add(vec2(0,tx.y)))});
+
+// 1. forces: the air's own slow life (curl noise), heat rising, body parts stirring, landings
+const mForces=M(Fn(()=>{
+  const p=uv(),v=S(velA,p).xy;
+  const q=p.mul(vec2(uAsp,1)).mul(4.2).add(uFlow),e=0.012;
+  const oc=(f,sp,ph,a)=>o=>mx_noise_float(vec3(q.mul(f).add(o.mul(f)),uT.mul(sp).add(ph))).mul(a);
+  const o1=oc(1,0.8,0,0.42),o2=oc(2.7,1.8,7,0.08),o3=oc(6.5,3.2,19,0.0),o4=oc(15,5.5,31,0.0);
+  const n=o=>o1(o).add(o2(o)).add(o3(o)).add(o4(o));
+  const cx=n(vec2(0,e)).sub(n(vec2(0,-e))),cy=n(vec2(e,0)).sub(n(vec2(-e,0)));
+  let f=vec2(cx,cy.negate()).mul(1/(2*e)).mul(135.0).mul(uTurb);                       // swirls with no source or sink
+  const d=S(dyeA,p).r,h=S(dyeA,p).g;
+  f=f.add(vec2(0,d.mul(-50).sub(h.mul(700))));            // texture y points down: buoyancy is −y                              // light rises, hot light faster
+  let nv=v.add(f.mul(uDt));
+  {const rel=p.sub(uCtr).mul(vec2(uAsp,1)),al=dot(rel,uAx),pr=rel.sub(uAx.mul(al));
+   nv=nv.sub(pr.mul(smoothstep(0.03,0.3,al)).mul(uDt.mul(2600))).sub(uAx.mul(smoothstep(0.25,0.45,al)).mul(uDt.mul(160)))}   // the flame gathers toward its axis and is held to its base
+  const far=smoothstep(0.16,0.5,length(p.sub(uCtr).mul(vec2(uAsp,1))));
+  nv=nv.add(vec2(uWind.x.add(uGust.x).sub(nv.x),uWind.y.add(uGust.y).sub(nv.y).mul(0.4)).mul(far).mul(uDt.mul(4.5))).add(uGust.mul(uDt).mul(2.2));   // its own breeze: gusts that wander, near the body too   // the run's wind leans the flame; it does not flatten its rise
+  for(let i=0;i<NS;i++){const s=uSp[i];const dd=p.sub(s.xy).mul(vec2(uAsp,1));
+    const w=exp(dot(dd,dd).negate().div(uSr[i].mul(uSr[i])));nv=mix(nv,s.zw,w.mul(0.55))}
+  for(const b of uBurst){const dd=p.sub(b.xy).mul(vec2(uAsp,1));const r2=dot(dd,dd);
+    nv=nv.add(normalize(dd.add(vec2(0,0.0001))).mul(b.z).mul(exp(r2.negate().div(b.w.mul(b.w)))))}
+  return vec4(nv,0,1)})());
+// 2. vorticity: measure the spin, then feed it back so swirls tighten into curling threads
+const mCurl=M(Fn(()=>{const p=uv(),k=nb(velB,p,uSimTx);return vec4(k.R.y.sub(k.L.y).sub(k.T.x.sub(k.B.x)).mul(0.5),0,0,1)})());
+const mVort=M(Fn(()=>{const p=uv(),k=nb(curlRT,p,uSimTx),c=S(curlRT,p).x;
+  let f=vec2(abs(k.T.x).sub(abs(k.B.x)),abs(k.R.x).sub(abs(k.L.x))).mul(0.5);
+  f=f.div(length(f).add(0.0001)).mul(c).mul(vec2(1,-1)).mul(2.0);
+  return vec4(S(velB,p).xy.add(f.mul(uDt)),0,1)})());
+// 3. keep it incompressible (that is what makes it look like air, not spray)
+const mDiv=M(Fn(()=>{const p=uv(),k=nb(velA,p,uSimTx);return vec4(k.R.x.sub(k.L.x).add(k.T.y.sub(k.B.y)).mul(0.5),0,0,1)})());
+const mWarm=M(Fn(()=>vec4(S(pA,uv()).x.mul(0.8),0,0,1))());
+const jac=(src)=>M(Fn(()=>{const p=uv(),k=nb(src,p,uSimTx);return vec4(k.L.x.add(k.R.x).add(k.B.x).add(k.T.x).sub(S(divRT,p).x).mul(0.25),0,0,1)})());
+const mJacBA=jac(pB),mJacAB=jac(pA);
+const mGrad=M(Fn(()=>{const p=uv(),k=nb(pB,p,uSimTx);return vec4(S(velA,p).xy.sub(vec2(k.R.x.sub(k.L.x),k.T.x.sub(k.B.x)).mul(0.5)),0,1)})());
+// 4. move the air with itself, and with the wind of the run
+const mAdvV=M(Fn(()=>{const p=uv(),v=S(velB,p).xy;const c=p.sub(v.mul(uDt).mul(uSimTx)).add(uShift);
+  return vec4(S(velB,c).xy.mul(inWin(c)).mul(exp(uDt.mul(-0.2))).mul(edgeLife(p,uDt,3.0)),0,1)})());
+// 5. carry the light; the rabbit keeps pouring new light in its own shape
+const mAdvD=M(Fn(()=>{const p=uv(),v=S(velA,p).xy;
+  const c=p.sub(v.mul(uDt).mul(uSimTx)).add(uShift).sub(p.sub(uCtr).mul(uToward).mul(uDt));
+  const qi=p.mul(vec2(uAsp,1)),tdir=vec2(uTng.x,uTng.y);
+  const tn=mx_noise_float(vec3(qi.mul(12).sub(tdir.mul(uT.mul(5.5))),uT.mul(0.9))).mul(0.5).add(0.5).pow(2).add(mx_noise_float(vec3(qi.mul(28).sub(tdir.mul(uT.mul(9))),uT.mul(1.7))).mul(0.5).add(0.5).pow(2).mul(0.4));
+  const pw=p.sub(vec2(tdir.x.div(uAsp),tdir.y).mul(tn.mul(0.015)));
+  const ew=inWin(c).mul(edgeLife(p,uDt,9.0)).mul(bodyLife(p,uDt));
+  const a=S(dyeA,c).mul(ew),o=uDyeTx.mul(0.75),m=S(maskRT,pw.add(o)).add(S(maskRT,pw.sub(o))).add(S(maskRT,pw.add(vec2(o.x,o.y.negate())))).add(S(maskRT,pw.sub(vec2(o.x,o.y.negate())))).mul(0.25);
+  const kq=float(1).div(uToward.mul(0.28).add(1));     // seen from behind the whole flame stacks up along the view: pour less so it stays translucent
+  const fl=float(1).sub(smoothstep(uGround.sub(0.015),uGround.add(0.05),p.y));
+  const burn=uDt.mul(mx_noise_float(vec3(qi.mul(7),uT.mul(0.8))).mul(0.5).add(1.0)).mul(0.16);
+  const r=max(a.x.mul(exp(uDt.mul(uToward.mul(0.55).add(2.6)).negate())).sub(burn).max(0).mul(fl),m.x.mul(float(1).sub(tn.mul(0.1))).mul(kq).mul(kq).mul(1.9)),hh=max(a.y.mul(exp(uDt.mul(uToward.mul(0.7).add(2.4)).negate())).sub(burn.mul(0.8)).max(0).mul(fl),m.y.mul(m.x).mul(kq).mul(1.25));
+  const cr=c.sub(uWind.mul(uDt).mul(uSimTx).mul(0.42));
+  let rb=S(dyeA,cr).z.mul(inWin(cr)).mul(edgeLife(p,uDt,9.0)).mul(bodyLife(p,uDt)).mul(exp(uDt.mul(-1.7))).sub(burn.mul(0.5)).max(0).mul(fl);
+  const iso=vec2(uAsp,1),seg=uWind.mul(uDt).mul(uSimTx).mul(0.42).add(v.mul(uDt).mul(uSimTx)).mul(iso);   // each tip pours a stroke as long as the air carries it in one frame → unbroken lines
+  for(const i of [4,5,8]){const pa=p.sub(uSp[i].xy).mul(iso);const hq=clamp(dot(pa,seg).div(dot(seg,seg).add(1e-7)),0,1);const dd=pa.sub(seg.mul(hq));
+    rb=max(rb,exp(dot(dd,dd).negate().div(0.003*0.003)).mul(0.15))}
+  return vec4(r,hh,rb,1)})());
+const mCopy=M(Fn(()=>S(dyeB,uv()))());
+
+function resize(){
+  W=innerWidth;H=innerHeight;renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(W,H,false);
+  camera.aspect=W/H;camera.updateProjectionMatrix();
+  sh=SIM_H;sw=Math.round(SIM_H*WIN_A);dh=DYE_H;dw=Math.round(DYE_H*WIN_A);
+  for(const r of [velA,velB,curlRT,divRT,pA,pB])r.setSize(sw,sh);for(const r of [dyeA,dyeB,maskRT])r.setSize(dw,dh);
+  uSimTx.value.set(1/sw,1/sh);uDyeTx.value.set(1/dw,1/dh);uAsp.value=WIN_A;
+}
+addEventListener('resize',resize);resize();
+
+// ---------- look: shade the light field (white core → cyan body → violet haze, bright strands) ----------
+const fluidCol=Fn(()=>{
+  const p=uv().sub(uWc).div(uWh.mul(2)).add(0.5),tx=uDyeTx;const c=S(dyeA,p),d=c.x,h=c.y;
+  const ed=float(1).sub(smoothstep(0.86,0.99,ovalR(p))).mul(inWin(p));
+  const at=o=>S(dyeA,p.add(o)).x;
+  const g3=at(vec2(tx.x.mul(3),0)).add(at(vec2(tx.x.mul(-3),0))).add(at(vec2(0,tx.y.mul(3)))).add(at(vec2(0,tx.y.mul(-3)))).mul(0.25);
+  const ridge=d.sub(g3).max(0);                                                // thin strands sharper than their surroundings
+  const gr=length(vec2(at(vec2(tx.x,0)).sub(at(vec2(tx.x.negate(),0))),at(vec2(0,tx.y)).sub(at(vec2(0,tx.y.negate())))));
+  const dS=mix(d,g3,0.75);
+  const lum=float(1).sub(exp(dS.mul(0.55).add(h.mul(1.6)).mul(-1.9)));
+  let col=mix(vec3(0.06,0.18,0.55),vec3(0.36,0.78,1.0),smoothstep(0.08,0.5,lum));
+  col=mix(col,vec3(1.0,0.98,0.95),smoothstep(0.6,1.0,lum)).mul(smoothstep(0.06,0.5,lum).mul(0.5).add(lum.mul(0.34)));
+  const iso=(x,k,wd)=>{const q=x.mul(k),f=q.fract(),dd=min(f,float(1).sub(f));return float(1).sub(smoothstep(0,fwidth(q).mul(wd).add(1e-4),dd))};
+  const ds=d.add(g3.mul(2)).div(3);const lines=iso(ds,5.0,1.3).mul(smoothstep(0.03,0.16,ds)).add(iso(h,4.0,1.1).mul(smoothstep(0.03,0.14,h)).mul(0.8)).min(1);
+  col=col.add(mix(vec3(0.35,0.75,1.0),vec3(0.9,0.98,1.0),smoothstep(0.2,0.8,lum)).mul(lines).mul(0.0));
+  col=col.add(vec3(0.75,0.9,1.0).mul(gr.mul(2.0).min(1)).mul(smoothstep(0.04,0.3,lum)).mul(0.08));
+  const mk=S(maskRT,p);
+  col=col.mul(float(1).sub(smoothstep(0.1,0.6,mk.w).mul(0.25))).add(mix(vec3(0.45,0.8,1.0),vec3(1.0,1.0,1.0),smoothstep(0.45,0.97,float(1).sub(mk.z.div(0.7)))).mul(smoothstep(0.02,0.35,mk.w)).mul(0.6));          // the body: a soft core of light, brightest where it is thickest            // the body is the flame's denser root: a touch darker inside
+  col=col.add(vec3(0.6,0.92,1.0).mul(mk.z).mul(0.25));
+  col=col.add(vec3(0.8,0.93,1.0).mul(c.z.pow(1.3)).mul(0.2));              // threads and sparks                          // its living outline stays readable             // a whisper of the rabbit's own outline
+  // white belongs to the body: away from it every part of the flame (veils, lines, threads) turns to the deeper blues
+  const near=float(1).sub(smoothstep(0.1,0.34,bodyD(p)));
+  const L=max(col.r,max(col.g,col.b));
+  const blue=mix(vec3(0.1,0.24,0.85),vec3(0.3,0.6,1.0),smoothstep(0.15,0.9,L)).mul(L.mul(0.85));
+  col=mix(blue,col,near);
+  const fin=col.mul(ed);return vec4(fin,clamp(max(fin.r,max(fin.g,fin.b)).mul(1.3),0,0.7))})();
+const pipe=new THREE.RenderPipeline(renderer);
+const scenePass=pass(scene,camera),sceneCol=scenePass.getTextureNode('output');
+const uBlur=uniform(0);
+const blurred=Fn(()=>{const u=uv(),c=vec2(0.5,0.42),d=u.sub(c),k=uBlur.mul(smoothstep(0.12,0.6,length(d.mul(vec2(1.6,1)))));let a=sceneCol.sample(u);
+  for(let i=1;i<7;i++)a=a.add(sceneCol.sample(c.add(d.mul(float(1).sub(k.mul(i/6))))));return a.div(7)})();
+const comp=vec4(blurred.rgb.mul(float(1).sub(fluidCol.a)).add(fluidCol.rgb),1);
+pipe.outputNode=comp.add(bloom(comp,0.32,0.6,1.0));
+
+// pure song analysis: mono PCM → tempo, beats, bar energy levels, light-block notes
+function analyzeSong(x,sr){
+  const hop=Math.round(sr*0.0116),N=Math.floor(x.length/hop),dtf=hop/sr;
+  const eF=new Float32Array(N),eL=new Float32Array(N);let lp=0;const a=1-Math.exp(-2*Math.PI*160/sr);
+  for(let i=0;i<N;i++){let s=0,l=0;for(let j=i*hop,e=j+hop;j<e;j++){const v=x[j];lp+=(v-lp)*a;s+=v*v;l+=lp*lp}eF[i]=Math.sqrt(s/hop);eL[i]=Math.sqrt(l/hop)}
+  const env=new Float32Array(N);for(let i=1;i<N;i++){const d=Math.log(1e-4+eF[i])-Math.log(1e-4+eF[i-1]),dl=Math.log(1e-4+eL[i])-Math.log(1e-4+eL[i-1]);env[i]=Math.max(0,d)+1.5*Math.max(0,dl)}
+  // tempo by autocorrelation (70–180 bpm), gently preferring ~120
+  let best=0,bl=0;for(let lag=Math.round(60/180/dtf);lag<=Math.round(60/70/dtf);lag++){let s=0;for(let i=lag;i<N;i+=2)s+=env[i]*env[i-lag];
+    const bpm=60/(lag*dtf);s*=Math.exp(-0.5*Math.pow(Math.log2(bpm/120)/0.6,2));if(s>best){best=s;bl=lag}}
+  // refine the period, then find the beat phase
+  let per=bl,bs=-1;for(let p=bl-1;p<=bl+1;p+=0.02){let s=0;for(let k=1;k*p*4<N&&k<400;k++){const i=Math.round(k*p*4);s+=env[i]*env[i-Math.round(p*4)]}if(s>bs){bs=s;per=p}}
+  let ph=0;bs=-1;for(let o=0;o<per;o++){let s=0;for(let t=o;t<N;t+=per)s+=env[Math.round(t)]||0;if(s>bs){bs=s;ph=o}}
+  const beat=per*dtf,t0=ph*dtf,nb=Math.floor((N*dtf-t0)/beat);
+  // downbeat: which of the 4 beat positions carries the most low-end attack
+  let db=0;bs=-1;for(let o=0;o<4;o++){let s=0;for(let k=o;k<nb;k+=4){const i=Math.round((t0+k*beat)/dtf);for(let j=-3;j<=3;j++)s+=(eL[i+j]||0)}if(s>bs){bs=s;db=o}}
+  const bars=[];for(let k=db;k+4<=nb;k+=4){const i0=Math.round((t0+k*beat)/dtf),i1=Math.round((t0+(k+4)*beat)/dtf);let s=0,l=0;for(let i=i0;i<i1;i++){s+=eF[i];l+=eL[i]}bars.push({t:t0+k*beat,e:s/(i1-i0),l:l/(i1-i0)})}
+  const es=bars.map(b=>b.e+b.l*1.5).sort((p,q)=>p-q),q=f=>es[Math.floor(f*(es.length-1))];const lo=q(0.3),hi=q(0.72);
+  bars.forEach(b=>{const v=b.e+b.l*1.5;b.lv=v>hi?2:v>lo?1:0});
+  for(let i=1;i<bars.length-1;i++)if(bars[i-1].lv===bars[i+1].lv)bars[i].lv=bars[i-1].lv;      // no one-bar flickers
+  // notes on the half-beat grid where the music actually hits
+  const st=t=>{const i=Math.round(t/dtf);let m=0;for(let j=-5;j<=5;j++)m=Math.max(m,env[i+j]||0);return m};
+  const all=[];for(let i=0;i<N;i++)all.push(env[i]);all.sort((p,q)=>p-q);const thr=all[Math.floor(N*0.9)];
+  const notes=[];let lane=0,last=-9,seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+  bars.forEach((b,bi)=>{if(b.t<3)return;const gap=b.lv===2?0.5:b.lv===1?0.95:1.9;
+    if(b.lv>0&&bi%8===4&&b.t-last>beat*2){notes.push({t:b.t,lane,hold:2*beat});last=b.t+2*beat;return}
+    for(let h=0;h<8;h++){const t=b.t+h*beat/2,s=st(t)*(h%2?0.75:1)*(h%4===0?1.25:1);
+      if(s>thr*(b.lv===2?(h%2?1.15:0.8):1.1)&&t-last>=beat*gap-1e-3){if(rnd()<0.55){const d=rnd()<0.5?-1:1;lane=Math.max(-1,Math.min(1,lane+d))}notes.push({t,lane,hold:0});last=t}}});
+  return{bpm:60/beat,beat,t0:t0+db*beat,bars,notes,dur:x.length/sr};
+}
+// ---------- the song: its beat drives the world, its hits become blocks of light ----------
+const game={chart:null,t:0,playing:false,z0:0,i0:0,combo:0,best:0,energy:0,hits:0,miss:0,ctx:null,holdN:null,morph:0,held:false,zs:null};
+const LANE=3.0,NPOOL=72,BEAD=7,CDT=0.05;
+const noteMat=new THREE.MeshBasicNodeMaterial({transparent:true,depthWrite:false});
+{const fc=abs(dot(normalize(normalWorld),normalize(cameraPosition.sub(positionWorld))));
+ noteMat.colorNode=mix(vec3(0.4,0.78,1.0),vec3(1,1,1),fc.pow(1.6)).mul(1.3);          // a pearl of light: white heart, a cyan edge that melts into the air
+ noteMat.opacityNode=smoothstep(0.0,0.5,fc).mul(smoothstep(230,150,length(positionWorld.sub(cameraPosition))))}
+const gateMat=new THREE.MeshBasicNodeMaterial({transparent:true,depthWrite:false});
+{const gd=length(positionWorld.sub(cameraPosition)),fc=abs(dot(normalize(normalWorld),normalize(cameraPosition.sub(positionWorld))));
+ gateMat.colorNode=vec3(0.92,0.97,1.0).mul(uBeat.mul(0.3).add(1.05));
+ gateMat.opacityNode=float(1).sub(fc).pow(1.3).mul(0.75).add(0.2).mul(smoothstep(520,300,gd)).mul(smoothstep(8,30,gd))}
+const gatePool=[0,1,2,3].map(()=>{const m=new THREE.Mesh(new THREE.TorusGeometry(9,0.8,10,56),gateMat);m.visible=false;m.frustumCulled=false;scene.add(m);return m});
+const notePool=[];for(let i=0;i<NPOOL;i++){const m=new THREE.Mesh(new THREE.SphereGeometry(0.5,24,16),noteMat);m.visible=false;m.frustumCulled=false;scene.add(m);notePool.push(m)}
+const thrPos=new Float32Array(48*6),thrGeo=new THREE.BufferGeometry();thrGeo.setAttribute('position',new THREE.BufferAttribute(thrPos,3));
+const thr=new THREE.LineSegments(thrGeo,new THREE.LineBasicNodeMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));thr.material.colorNode=vec3(0.8,0.9,1.0);thr.frustumCulled=false;thr.visible=false;scene.add(thr);
+const lerpT=(A,t)=>{const x=Math.max(0,Math.min(A.length-1.001,t/CDT)),i=Math.floor(x);return A[i]+(A[i+1]-A[i])*(x-i)};
+game.zAt=t=>lerpT(game.zs,t);game.hAt=t=>lerpT(game.hs,t);
+game.lvAt=t=>{const b=game.chart.bars;let lv=0;for(let i=0;i<b.length&&b[i].t<=t;i++)lv=b[i].lv;return lv};
+// The song shapes the land. Calm passages climb, strong ones run downhill; every phrase swings the valley into a great bend;
+// where the song breaks into its strongest part the ground drops away under a lip (a long flight); and deep inside the strong parts
+// the valley tightens into a canyon whose wall carries a long string of light to run along.
+function buildCourse(c){
+  const B=c.bars,bar=c.beat*4,n=Math.ceil((c.dur+6)/CDT)+2,V=[25,31,38],turns=[],kicks=[],walls=[];
+  {const raw=B.map(b=>b.lv);B.forEach((b,i)=>{const n=[0,0,0];for(let j=-2;j<=2;j++)if(raw[i+j]!==undefined)n[raw[i+j]]++;const m=Math.max(...n);if(n[b.lv]<m)b.lv=n.lastIndexOf(m)})}   // sections, not bar-to-bar flicker
+  let run=0,sgn=1,cum=0,wsg=1,late=false;
+  for(let i=1;i<B.length;i++){const b=B[i],pv=B[i-1].lv;if(b.lv!==pv)run=i;const k=i-run;
+    if(b.t<4||b.t>c.dur-2*bar){late=false;continue}
+    const drop=k===0&&b.lv===2&&pv<2&&[1,2,3].every(j=>B[i+j]&&B[i+j].lv===2)&&(!kicks.length||b.t-kicks[kicks.length-1]>7.5*bar);if(drop)kicks.push(b.t);
+    if((k%8===0&&!drop)||(k===1&&late)){const D=(b.lv===2?2:4)*bar,A0=0.5*V[b.lv]*D/1.5*[0.5,0.85,1][b.lv];
+      sgn=Math.abs(cum)>50?-Math.sign(cum):-sgn;cum+=sgn*A0;turns.push([b.t,D,sgn*A0])}
+    late=drop;
+    if(b.lv===2&&k%6===3&&B[i+1]&&B[i+1].lv===2&&B[i+2]&&B[i+2].lv===2){wsg=-wsg;walls.push([b.t,2*bar,wsg])}}
+  const Wd=new Float32Array(n),Rt=new Float32Array(n),Ht=game.hs=new Float32Array(n),Wt=new Float32Array(n),sp=game.sp=new Float32Array(n),zs=game.zs=new Float32Array(n);
+  let v=26,g=0,h=0,bi=0,a1=0,a0=0,wv=1.4;const steps=[];
+  for(let i=2;i<B.length-2;i++)if(B[i].lv!==B[i-1].lv&&B[i].t>6&&!kicks.some(td=>Math.abs(td-B[i].t)<bar*2)&&!walls.some(([tw,D])=>B[i].t>tw-bar&&B[i].t<tw+D+bar))steps.push([B[i].t,B[i].lv>B[i-1].lv?11:7]);   // every change of section drops him off a terrace
+  game.steps=steps;const kv=1-Math.pow(0.88,CDT/0.25);
+  for(let i=0;i<n;i++){const t=i*CDT;v+=(V[game.lvAt(t+1)]-v)*kv;sp[i]=v;
+    g+=([0.05,-0.03,-0.11][game.lvAt(t)]-g)*(CDT/1.5);h+=v*g*CDT;
+    let r=0,hh=h,w=0,sup=1;
+    for(const[te,D,A]of turns)r+=A*ss((t-te)/D);
+    for(const[ts,dh]of steps)hh+=-dh*ss((t-ts)/0.35)+2.5*ss((t-(ts-1.0))/0.8)*(1-ss((t-ts)/0.2));
+    for(const td of kicks){hh+=6*ss((t-(td-1.5))/1.3)-26*ss((t-td)/0.5);sup*=1-ss((t-(td-1.2*bar))/(0.5*bar))*(1-ss((t-(td+0.8*bar))/(0.5*bar)))}
+    for(const[tw,D]of walls)w+=ss((t-(tw-bar/2))/(bar/2))*(1-ss((t-(tw+D-bar/2))/(bar/2)));
+    // the ride: every bar is a hill whose crest throws the rabbit into the air and whose far side catches him near the next downbeat;
+    // calm passages roll in long low swells instead, and the hills flatten for a wall-run and around the great drops
+    {while(bi<B.length-1&&B[bi+1].t<=t)bi++;const on=t>=B[0].t+bar&&t<c.dur-bar,lv=B[bi].lv,ph=(t-B[bi].t)/bar,ks=CDT/0.9;
+     a1+=((on&&lv===2?10:0)-a1)*ks;a0+=((on&&lv===1?7:on?3:0)-a0)*ks;wv+=([1.75,1.3,0.95][lv]-wv)*CDT/2.5;Wd[i]=wv;
+     hh+=(a1*0.5*(1-Math.cos(2*Math.PI*(ph-0.12)))+a0*0.5*(1-Math.cos(Math.PI*((bi%2)+ph-0.2))))*sup*(1-Math.min(1,w))}   // strong parts: a crest every bar; the rest rolls in long swells
+    Rt[i]=r;Ht[i]=hh;Wt[i]=w}
+  // distance along the land for every moment of the song: the planned pace is kept along the path itself, bends included
+  const sinD=z=>26*0.011*Math.cos(z*0.011)+9*0.027*Math.cos(z*0.027+1.7);
+  for(let i=0;i<n-1;i++){const a=(Rt[i+1]-Rt[i])/CDT,b=sinD(game.z0+zs[i]),vv=sp[i],q=1+b*b,disc=a*a*b*b-q*(a*a-vv*vv);
+    zs[i+1]=zs[i]+Math.max(0.4*vv,(-a*b+Math.sqrt(Math.max(0,disc)))/q)*CDT}
+  // write it into the land, continuing smoothly from wherever the rabbit stands now
+  const cR=course(st.z,0),cH=course(st.z,1),total=zs[n-1];
+  CRS.z0=game.z0-60;CRS.dz=Math.max(1.5,(total+180)/(PN-2));
+  for(let j=0,k=0;j<PN;j++){const z=CRS.z0+j*CRS.dz-game.z0;while(k<n-2&&zs[k+1]<z)k++;
+    const f=Math.min(1,Math.max(0,(z-zs[k])/((zs[k+1]-zs[k])||1))),at=A=>A[k]+(A[k+1]-A[k])*f;
+    pathF[j*4]=cR+at(Rt);pathF[j*4+1]=cH+at(Ht);pathF[j*4+2]=at(Wt);pathF[j*4+3]=at(Wd)}
+  pathTex.needsUpdate=true;uPz.value.set(CRS.z0,CRS.dz);
+  {const DT=1/60,N=Math.ceil((c.dur+4)/DT),air=game.air=new Float32Array(N);let gP=null,gvy=0,fly=false,y=0,vy=0;
+   for(let i=0;i<N;i++){const t=i*DT,z=game.z0+lerpT(zs,t),g2=hgt(pathX(z),z),spd=lerpT(sp,t);
+     if(gP===null){gP=g2;continue}
+     if(!fly){const pred=gP+gvy*DT-13.5*DT*DT;if(pred-g2>0.02&&spd>14){fly=true;vy=Math.min(gvy,0.3*spd)-27*DT;y=pred}else gvy+=((g2-gP)/DT-gvy)*Math.min(1,DT*12)}
+     else{vy-=27*DT;y+=vy*DT;if(y<=g2){fly=false;gvy=(g2-gP)/DT}}
+     air[i]=fly?Math.max(0,y-g2):0;gP=g2}
+   game.airAt=t=>{const x=Math.max(0,Math.min(N-1.001,t/DT)),i=Math.floor(x);return air[i]+(air[i+1]-air[i])*(x-i)}}
+  return{turns,kicks,walls}}
+game.start=(mono,sr,ctx,buf)=>{
+  const c=game.chart=analyzeSong(mono,sr);
+  game.z0=st.z+18;TW.hill=0;uHill.value=0;const sec=game.sections=buildCourse(c);
+  for(const[tw,D,sg]of sec.walls){c.notes=c.notes.filter(o=>o.t+(o.hold||0)<tw-c.beat*0.75||o.t>tw+D+c.beat*0.5);c.notes.push({t:tw,lane:sg*4.2,hold:D-c.beat,wall:true})}
+  c.notes.sort((p,q)=>p.t-q.t);
+  // the orbs come as phrases, like notes on a stave: each run of close notes is one line that climbs or falls across the valley
+  {let run=0,prev=null,lane=0,dir=1;
+   for(const o of c.notes){if(o.wall){prev=null;continue}
+     const R=game.lvAt(o.t)===2?2.4:1.7;
+     if(!prev||o.t-prev.t>c.beat*1.3){run++;dir=run%2?1:-1;lane=run%3===0?0:-dir*R*(run%3===1?1:0.5)}
+     else{lane+=dir*(o.t-prev.t)/c.beat*1.25;if(Math.abs(lane)>R){lane=Math.sign(lane)*(2*R-Math.abs(lane));dir=-dir}}
+     o.lane=Math.round(lane/0.85)*0.85;o.run=run;prev=o.hold?null:o}}
+  for(const o of c.notes){o.z=game.z0+game.zAt(o.t);o.x=pathX(o.z)+o.lane*LANE;o.len=o.hold?game.zAt(o.t+o.hold)-game.zAt(o.t):0;o.done=o.hit=false;o.ab=0;o.yo=0;o.bi=-1;
+    if(!o.hold)o.yo=game.airAt(o.t)*0.85}   // orbs hang in the air where his flight passes
+  game.gates=[...game.steps.map(a=>a[0]-0.3),...sec.turns.map(a=>a[0]),...sec.kicks.map(a=>a-0.25),...sec.walls.map(a=>a[0]-0.3)].sort((p,q)=>p-q).filter((t,i,a)=>!i||t-a[i-1]>1.5).map(t=>{const z=game.z0+game.zAt(t),x=pathX(z);return{z,x,y:hgt(x,z)+6+game.airAt(t)*0.8,yaw:Math.atan((pathX(z+2)-pathX(z-2))/4),done:false}});game.gi=0;game.smooth=0;TW.hill=0;
+  game.i0=0;game.combo=game.hits=game.miss=game.perfect=0;game.t=0;game.playing=true;game.ctx=ctx;game.lp=null;
+  if(ctx&&buf){const s=ctx.createBufferSource();s.buffer=buf;const lp=game.lp=ctx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=18000;lp.Q.value=0.6;s.connect(lp);lp.connect(ctx.destination);game.t0c=ctx.currentTime+0.15;s.start(game.t0c)}
+  $('start').style.display='none';$('hud').style.display='block'};
+// a breath of air when light is taken (unpitched, so it sits inside any song); a missed orb dulls the song for a moment
+game.sfx=k=>{const ctx=game.ctx;if(!ctx||ctx.state!=='running')return;
+  if(!game.nz){const b=game.nz=ctx.createBuffer(1,ctx.sampleRate*0.5,ctx.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}
+  const t=ctx.currentTime,len=0.16+0.16*k,s=ctx.createBufferSource(),f=ctx.createBiquadFilter(),g=ctx.createGain();s.buffer=game.nz;
+  f.type='bandpass';f.Q.value=1.4;f.frequency.setValueAtTime(2200,t);f.frequency.exponentialRampToValueAtTime(5200+2600*k,t+len);
+  g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(0.11*k+0.02,t+0.012);g.gain.exponentialRampToValueAtTime(0.0001,t+len);
+  s.connect(f);f.connect(g);g.connect(ctx.destination);s.start(t);s.stop(t+len+0.02)};
+game.missed=()=>{game.combo=0;game.miss++;const lp=game.lp;if(lp&&game.ctx.state==='running'){const t=game.ctx.currentTime;lp.frequency.cancelScheduledValues(t);lp.frequency.setTargetAtTime(750,t,0.04);lp.frequency.setTargetAtTime(18000,t+0.3,0.3)}};
+game.press=()=>{if(!game.playing||game.holdN)return;const c=game.chart.notes,win=Math.max(3.5,st.speed*0.17);
+  for(let i=game.i0;i<c.length;i++){const o=c[i];if(o.z-st.z>win)break;if(o.done||Math.abs(o.z-st.z)>win)continue;
+    if(Math.abs(o.x-st.x)>(o.wall?8:4.4))continue;
+    const perfect=Math.abs(o.z-st.z)/Math.max(10,st.speed)<0.075;if(perfect)game.perfect++;   // taken right on the beat: more of everything
+    burst(o.x,hgt(o.x,o.z)+1.3+(o.yo||0),o.z);o.hit=true;game.combo++;game.best=Math.max(game.best,game.combo);game.hits++;game.energy=Math.min(1,game.energy+(perfect?0.14:0.08));game.morph=1;
+    st.speed+=perfect?6.5:3.5;st.kick=perfect?1:0.55;game.sfx(perfect?1:0.6);
+    st.dashX=o.x-st.x;st.landT=0;st.landK=perfect?2.3:1.6;st.pushT=0;
+    if(o.hold)game.holdN=o;else{o.done=true;o.ab=1}
+    return}};
+game.update=(dt,pos)=>{
+  uBeat.value*=Math.exp(-dt*5);game.morph*=Math.exp(-dt*5);uMorph.value+=(Math.min(1,game.morph*1.6)-uMorph.value)*Math.min(1,dt*18);
+  uFlowT.value+=dt*(0.45+1.5*uEnergy.value+1.2*uBeat.value);   // the cloud's own flow quickens with the song
+  {const lvw=game.playing?game.lvAt(game.t+1.5):1,k=Math.min(1,dt*0.5);TW.bank+=([7,8,13][lvw]-TW.bank)*k;TW.hill+=((game.playing?0:1.3)-TW.hill)*k;uBank.value=TW.bank;uHill.value=TW.hill}game.energy*=Math.exp(-dt*0.05);
+  if(!game.playing)return;
+  const c=game.chart;game.t=(game.ctx&&!MANUAL&&game.ctx.state==='running'&&game.ctx.currentTime>game.t0c)?game.ctx.currentTime-game.t0c:game.t+dt;const t=game.t;
+  if(t>c.dur+2){game.playing=false;notePool.forEach(m=>m.visible=false);gatePool.forEach(m=>m.visible=false);thr.visible=false;$('start').style.display='flex';
+    $('res').textContent=game.hits+' / '+c.notes.length+' orbs   ·   '+game.smooth+' clean landings   ·   best ×'+game.best;return}
+  const lv=game.lvAt(t),bp=(t-c.t0)/c.beat,k=Math.floor(bp);
+  if(t>=c.t0&&k!==game.lastBeat){game.lastBeat=k;uBeat.value=0.45+0.3*lv+(k%4===0?0.25:0)}
+  uEnergy.value+=((0.25+0.3*lv+0.3*game.energy)-uEnergy.value)*Math.min(1,dt*1.5);
+  // keep pace with the music: the planned speed for this part of the song, corrected gently toward where the song is
+  st.target=game.sp[Math.min(game.sp.length-1,Math.max(1,Math.round(t/CDT)))]+Math.max(-12,Math.min(12,(game.z0+game.zAt(Math.max(0,t))-st.z)*1.2));
+  const N=c.notes,win=Math.max(3.5,st.speed*0.17);
+  while(game.i0<N.length&&N[game.i0].done&&N[game.i0].ab<=0)game.i0++;
+  // a long block: stay inside it while the key is held, drinking it as it passes
+  if(game.holdN){const o=game.holdN;
+    if(st.z>=o.z+o.len){o.done=true;o.ab=1;game.holdN=null;game.energy=Math.min(1,game.energy+0.2);game.combo++;st.landT=0;st.landK=2;st.kick=0.8;st.speed+=4;game.sfx(1)}
+    else if(!game.held){o.done=true;game.holdN=null;game.combo=0}
+    else{st.dashX=(pathX(st.z)+o.lane*LANE-st.x)*0.5;   // held to the string of light, drinking it bead by bead
+      const bi=Math.floor((st.z-o.z)/BEAD);if(bi!==o.bi){o.bi=bi;game.morph=Math.max(game.morph,0.5);st.landT=0;st.landK=1.1;game.energy=Math.min(1,game.energy+0.012);st.speed+=0.5;game.sfx(0.3)}}}
+  let p=0,nextO=null,nT=0,lastO=null,lx=0,ly=0,lz=0;const put=(x,y,z,s)=>{if(p>=NPOOL)return;const m=notePool[p++];m.visible=true;m.position.set(x,y,z);m.scale.setScalar(s)};
+  for(let i=game.i0;i<N.length&&p<NPOOL;i++){const o=N[i];if(o.z-st.z>230)break;
+    if(!o.done&&o!==game.holdN&&st.z>o.z+win){o.done=true;if(!o.hit)game.missed()}
+    if(o.done&&o.ab<=0)continue;
+    if(o.ab>0){o.ab-=dt*5;put(pos[0],pos[1]+0.45,pos[2],0.5+1.6*Math.max(0,o.ab));continue}   // the orb folds into the rabbit
+    if(!nextO&&o!==game.holdN)nextO=o;
+    if(o.hold){const k0=o===game.holdN?Math.max(0,Math.ceil((st.z+1.5-o.z)/BEAD)):0;   // a long one: a string of orbs along the land
+      for(let k=k0,z=o.z+k0*BEAD;z<=o.z+o.len&&z-st.z<230;k++,z+=BEAD){const x=pathX(z)+o.lane*LANE;{const sc=k?1.2+0.2*uBeat.value:2.0;put(x,hgt(x,z)+0.45+sc/2,z,sc)}}}
+    else{const ready=Math.abs(o.z-st.z)<win&&Math.abs(o.x-st.x)<=4.4;const sc=2.0+0.25*uBeat.value+(ready?0.4:0),oy=hgt(o.x,o.z)+0.45+sc/2+o.yo;put(o.x,oy,o.z,sc);
+      if(lastO&&lastO.run===o.run&&nT<48){thrPos.set([lx,ly,lz,o.x,oy,o.z],nT*6);nT++}lastO=o;lx=o.x;ly=oy;lz=o.z}}   // swells when it can be taken
+  for(;p<NPOOL;p++)notePool[p].visible=false;
+  thr.visible=nT>0;thrGeo.setDrawRange(0,nT*2);thrGeo.attributes.position.needsUpdate=true;
+  {const G=game.gates;while(game.gi<G.length&&G[game.gi].z<st.z-6){if(!G[game.gi].done){G[game.gi].done=true;uBeat.value=Math.max(uBeat.value,0.95);st.kick=Math.max(st.kick||0,0.35)}game.gi++}
+   gatePool.forEach((m,k)=>{const q=G[game.gi+k];m.visible=!!q&&q.z-st.z<520;if(m.visible){m.position.set(q.x,q.y,q.z);m.rotation.y=q.yaw}})}
+  if(nextO)uOrb.value.set(nextO.x,nextO.z,0.55*ss((150-(nextO.z-st.z))/110));else uOrb.value.z=0;
+  const h='×'+game.combo;if(game.hudT!==h){game.hudT=h;$('combo').textContent=game.combo>1?h:''}
+  $('ebar').style.width=(game.energy*100).toFixed(0)+'%';$('prog').style.width=(100*Math.min(1,t/c.dur)).toFixed(1)+'%'};
+async function loadSongBuffer(ab){
+  $('pick').textContent='Listening to the song…';
+  const ctx=new (window.AudioContext||window.webkitAudioContext)();const buf=await ctx.decodeAudioData(ab);
+  const n=buf.length,mono=new Float32Array(n);for(let ch=0;ch<buf.numberOfChannels;ch++){const d=buf.getChannelData(ch);for(let i=0;i<n;i++)mono[i]+=d[i]/buf.numberOfChannels}
+  const go=()=>{ctx.resume();game.start(mono,buf.sampleRate,ctx,buf);$('pick').textContent='Choose a song';$('pick').onclick=null};
+  if(MANUAL)go();else{$('pick').textContent='▶  Play';$('pick').onclick=e=>{e.preventDefault();go()}}}
+$('file').addEventListener('change',e=>{const f=e.target.files[0];if(f)f.arrayBuffer().then(loadSongBuffer).catch(err=>{$('pick').textContent='Could not read that file — choose another'})});
+addEventListener('dragover',e=>e.preventDefault());addEventListener('drop',e=>{e.preventDefault();const f=e.dataTransfer.files[0];if(f)f.arrayBuffer().then(loadSongBuffer)});
+window.__song=url=>fetch(url).then(r=>r.arrayBuffer()).then(loadSongBuffer);window.__game=game;
+window.__pathX=pathX;window.__dbg={scene,renderer,camera};window.__hgt=(x,z)=>hgt(x,z);
+
+// ---------- state, controls ----------
+const st={x:pathX(0),z:0,yaw:0,speed:30,target:30,ja:0,wj:0,wl:0,landing:false,steer:0,lean:0,fov:62,u:0.2,ph:0.2,t:0,landT:9,pushT:9,landK:1,lastPh:0,
+          air:false,ay:0,jvy:0,jv0:1,apexH:1,airH:0,jumpQ:0,hold:false,sq:0,sqv:0,vyW:0,loopRate:2,loopLen:14};
+const keys={};
+addEventListener('keydown',e=>{const k=e.key.toLowerCase();if((k==='w'||k==='arrowup')&&!keys[k])st.jumpQ=0.3;if(k===' '&&!keys[' '])game.press();keys[k]=true;if(k===' '||k.startsWith('arrow'))e.preventDefault()});
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+let touch=0,jbtn=false;const cvs=$('c');
+const tset=e=>{touch=0;for(const t of e.touches)if(t.target===cvs)touch+=t.clientX<innerWidth/2?-1:1;touch=Math.sign(touch)};
+cvs.addEventListener('touchstart',tset);cvs.addEventListener('touchmove',tset);cvs.addEventListener('touchend',tset);
+let abtn=false,dbtn=false;$('dive').addEventListener('pointerdown',e=>{dbtn=true;e.preventDefault()});addEventListener('pointerup',()=>{dbtn=false});$('jump').addEventListener('pointerdown',e=>{jbtn=true;st.jumpQ=0.3;e.preventDefault()});$('act').addEventListener('pointerdown',e=>{abtn=true;game.press();e.preventDefault()});addEventListener('pointerup',()=>{jbtn=false;abtn=false});
+const toScr=(v3,out)=>{const v=v3.clone().project(camera);return out.set(v.x*0.5+0.5,0.5-v.y*0.5)};
+const toUV=(v3,out)=>{toScr(v3,out);return out.set((out.x-uWc.value.x)/(2*uWh.value.x)+0.5,(out.y-uWc.value.y)/(2*uWh.value.y)+0.5)};
+const maskCam=new THREE.PerspectiveCamera(),_fw=new THREE.Vector3(),_oc=new THREE.Vector2();let winInit=false;
+const _w=new THREE.Vector3(),_u=new THREE.Vector2(),_u2=new THREE.Vector2(),_A=new THREE.Vector3();
+const crossed=(a,b,x)=>a<=b?(a<x&&b>=x):(a<x||b>=x);
+const ss=t=>{t=Math.min(1,Math.max(0,t));return t*t*(3-2*t)};
+const model=new Float32Array(16);
+const spr=(o,key,tg,freq,zeta,dt)=>{const w=2*Math.PI*freq;if(o[key]===undefined){o[key]=tg;o[key+'v']=0}
+  const n=4,h=dt/n;for(let i=0;i<n;i++){o[key+'v']+=(w*w*(tg-o[key])-2*zeta*w*o[key+'v'])*h;o[key]+=o[key+'v']*h}return o[key]};
+const CD=7.6,CH=4.0;
+
+function frame(dt){
+  dt=Math.min(dt,1/20);if(dt<=0)return;st.t+=dt;
+  uNow.value=st.t;kicksStep(dt);st.cleanT=(st.cleanT??9)+dt;$('land').style.opacity=Math.max(0,1-st.cleanT*1.6);
+  st.tn=(st.tn||0)+dt*(0.4+0.8*st.speed/48);uT.value=st.tn;uTurb.value=(0.6+0.55*st.speed/48)*(0.85+0.3*Math.sin(st.t*1.15)*Math.sin(st.t*0.53+1));
+  {const T=st.t;uGust.value.set(120*Math.sin(T*0.62)+75*Math.sin(T*1.71+1.3)+40*Math.sin(T*3.3+2),-80-70*Math.sin(T*0.47+0.4)-45*Math.sin(T*2.05))}uDt.value=dt;
+  // ---- input
+  if(st.autoAct===1){game.press();st.autoAct=2}game.held=!!keys[' ']||abtn||!!st.autoAct;
+  st.hold=!!keys.w||!!keys.arrowup||jbtn||!!st.autoHold;st.dive=!!keys.s||!!keys.arrowdown||dbtn||!!st.autoDive;
+  const sIn=(keys.arrowleft||keys.a?-1:0)+(keys.arrowright||keys.d?1:0)+touch+(st.autoSteer||0);
+  st.steer+=(Math.max(-1,Math.min(1,sIn))-st.steer)*Math.min(1,dt*6);
+  const fx=Math.sin(st.yaw),fz=Math.cos(st.yaw);
+  const n=normalAt(st.x,st.z),slope=fx*n[0]+fz*n[2];
+  st.speed+=(st.target-st.speed)*Math.min(1,dt*0.8)+(st.air?0:slope*22*dt);st.speed=Math.max(2,Math.min(80,st.speed));
+  st.yaw-=st.steer*dt*Math.max(0.55,1.6-0.018*st.speed)*(st.air?0.55:1);
+  if(game.playing){const want=Math.atan((pathX(st.z+8)-pathX(st.z))/8)+Math.max(-0.4,Math.min(0.4,(Math.max(-10,Math.min(10,st.x-pathX(st.z)))-(st.x-pathX(st.z)))*0.05));   // the path carries him forward; steering moves him across it
+    let d=want-st.yaw;d=Math.atan2(Math.sin(d),Math.cos(d));st.yaw+=d*Math.min(1,dt*(Math.abs(sIn)>0.1?0.5:2.2))}
+  if(game.playing){const off=st.x-pathX(st.z),lim=game.holdN&&game.holdN.wall?16:13.5;if(Math.abs(off)>lim)st.x-=(off-Math.sign(off)*lim)*Math.min(1,dt*5)}
+  // how hard the rabbit is turning: the player's steering plus the bends of the land itself (those lean him and swing the camera too)
+  {const hd=Math.atan((pathX(st.z+8)-pathX(st.z))/8),rate=Math.max(0.55,1.6-0.018*st.speed);
+   st.bend=(st.bend||0)+((st.hdP===undefined?0:Math.max(-1,Math.min(1,-(hd-st.hdP)/dt/rate)))-(st.bend||0))*Math.min(1,dt*5);st.hdP=hd;
+   st.tw=Math.max(-1,Math.min(1,st.steer+st.bend));st.kick=(st.kick||0)*Math.exp(-dt*3.5)}
+  if(st.dashX){const k=Math.min(1,dt*14),d=st.dashX*k;st.x+=d*Math.cos(st.yaw);st.z-=d*Math.sin(st.yaw);st.dashX-=d;st.lean=Math.max(-0.9,Math.min(0.9,st.lean+Math.max(-0.5,Math.min(0.5,d*0.5))));if(Math.abs(st.dashX)<0.02)st.dashX=0}
+  st.loopRate=cadence(st.speed);st.loopLen=st.speed/st.loopRate;
+  if(st.jumpQ>0)st.jumpQ-=dt;
+  const yBefore=st.yW??0;
+  // ---- running on the ground, or flying through a jump
+  let lift=0,pitch=0,took=false,landed=false,flew=false;
+  if(!st.air){
+    const hurry=st.jumpQ>0?3.2:1;                                  // a jump is asked for: gather quickly into the next hind push
+    const ph0=st.ph;st.u+=dt*st.loopRate*hurry;st.ph=PHI(st.u);if(st.landing&&st.ph<0.5)st.landing=false;
+    let step=GAIT.dist(st.ph)-GAIT.dist(ph0);if(step<0)step+=LOOP;step*=st.loopLen/hurry;
+    st.x+=fx*step;st.z+=fz*step;
+    const sk=Math.min(1,st.speed/26)*Math.min(1.25,Math.max(0.6,st.loopLen/14)),[hy,hdy]=hopAt(st.ph);lift=hy*sk;pitch=Math.atan(hdy/st.loopLen*sk*1.3);
+    if(st.jumpQ>0&&crossed(ph0,st.ph,0.11)){                        // the hind legs push off: leave the ground
+      st.air=true;took=true;st.ja=0;st.landing=false;st.jumpQ=0;st.jumped=true;st.airT=0;st.jv0=st.jvy=6.6+st.speed*0.05+Math.max(0,st.gvy||0)*0.8;st.ay=hgt(st.x,st.z)+lift;st.apexH=0.5;st.ph=0.11;st.u=Math.floor(st.u)+0.11;st.pushT=0}
+    // momentum: the ground can fall away faster than gravity pulls — then the rabbit simply keeps flying (off crests, faster = farther)
+    const gyN=hgt(st.x,st.z);if(st.gyP===undefined){st.gyP=gyN;st.gvy=0}
+    const pred=st.gyP+st.gvy*dt-13.5*dt*dt;
+    if(!st.air){
+      if(pred-gyN>0.02&&st.speed>14&&!game.holdN){st.air=true;flew=true;st.jumped=false;st.airT=0;st.jvy=Math.min(st.gvy,0.3*st.speed)-27*dt;st.jv0=Math.max(1,st.jvy);st.ay=pred+lift;st.apexH=Math.max(0.3,lift+0.05)}
+      else st.gvy+=((gyN-st.gyP)/dt-st.gvy)*Math.min(1,dt*12)}
+    st.gyP=gyN;
+  }
+  if(st.air&&!took||took){
+    st.airT=(st.airT||0)+dt;
+    if(!took&&!flew){
+      const g=st.dive?80:(st.hold&&st.jvy<0)?8:27;   // dive: drop fast, to meet the downslope instead of overshooting it
+      st.jvy-=g*dt;if(st.hold&&st.jvy<-3.2)st.jvy+=(-3.2-st.jvy)*Math.min(1,dt*6);   // holding = gliding down
+      st.ay+=st.jvy*dt;st.x+=fx*st.speed*dt;st.z+=fz*st.speed*dt}
+    const h=st.ay-hgt(st.x,st.z);st.apexH=Math.max(st.apexH,h);
+    // the flight part of the run cycle, stretched over the whole jump: push → full stretch at the top → reaching for the ground
+    const a=st.jvy>0?0.5*(1-st.jvy/st.jv0):0.5+0.5*Math.pow(Math.min(1,Math.max(0,1-h/st.apexH)),1.6);
+    st.ja+=(a-st.ja)*Math.min(1,dt*12);
+    if(st.jumped||st.airT>0.07){const tg=0.11+0.36*ss(a);st.ph+=(tg-st.ph)*Math.min(1,dt*14);st.u=Math.floor(st.u)+st.ph}
+    lift=Math.max(0,h);pitch=Math.atan2(st.jvy,st.speed)*0.75;
+    if(h<=0&&!took&&!flew){const gh=hgt(st.x,st.z),vg=(gh-hgt(st.x-fx*0.5,st.z-fz*0.5))/0.5*st.speed,imp=Math.max(0,vg-st.jvy);
+      // how he meets the ground (as in Haste): coming down along a downslope keeps the flight's speed and adds to it; hitting flat ground or the face of a hill costs speed
+      {const gs=vg/Math.max(8,st.speed),df=Math.abs(Math.atan2(st.jvy,st.speed)-Math.atan(gs));
+       if(st.airT>0.3){if(gs<-0.1&&df<0.45){st.speed+=6;st.kick=Math.max(st.kick||0,0.9);game.energy=Math.min(1,game.energy+0.09);game.smooth=(game.smooth||0)+1;game.sfx(0.75);st.cleanT=0}
+         else if(gs>0.1||df>0.8){st.speed=Math.max(12,st.speed-5);st.sqv-=2.5;game.energy*=0.88}}}
+      st.air=false;lift=0;st.gvy=vg;st.gyP=gh;
+      st.speed+=Math.max(-0.5,Math.min(0.5,slope))*Math.min(12,imp)*0.6;          // landing on a downslope keeps the momentum, into a rise it costs speed
+      if(st.jumped||st.airT>0.12){landed=true;st.landing=true;st.ph=0.5;st.u=Math.floor(st.u)+0.5;st.landT=0;st.landK=1+Math.min(2,imp/7);st.sqv-=Math.min(5,imp*0.4)}
+      st.jumped=false}
+  }
+  st.airH+=((st.air?lift:0)-st.airH)*Math.min(1,dt*(st.air?10:6));
+  {const w=2*Math.PI*4.2,z=0.42;for(let i=0;i<4;i++){st.sqv+=(-w*w*st.sq-2*z*w*st.sqv)*dt/4;st.sq+=st.sqv*dt/4}}   // landing squash-and-recover
+  // camera rides the average pace (calm), the rabbit surges inside the frame
+  st.cx=(st.cx??st.x)+fx*st.speed*dt;st.cz=(st.cz??st.z)+fz*st.speed*dt;
+  {const kc=1-Math.exp(-dt*0.6),kl=1-Math.exp(-dt*4),ex=st.x-st.cx,ez=st.z-st.cz,ef=ex*fx+ez*fz,er=ex*fz-ez*fx;   // surges ahead are let through slowly; sideways (dashes, walls) the camera stays with him
+   st.cx+=fx*ef*kc+fz*er*kl;st.cz+=fz*ef*kc-fx*er*kl}
+  // ---- orientation: forward along heading, up along the ground (upright in the air), leaning into turns
+  const gy=hgt(st.x,st.z);
+  st.lean+=((st.tw*Math.min(1,st.speed/20))*0.5-st.lean)*Math.min(1,dt*5);
+  const gk=st.air?0.15:0.8;st.gk=(st.gk??gk)+(gk-(st.gk??gk))*Math.min(1,dt*8);
+  let up=[n[0]*st.gk,n[1]*st.gk+(1-st.gk),n[2]*st.gk];
+  let f=[fx,0,fz];const d=f[0]*up[0]+f[1]*up[1]+f[2]*up[2];f=f.map((v,i)=>v-up[i]*d);let l=Math.hypot(...f);f=f.map(v=>v/l);l=Math.hypot(...up);up=up.map(v=>v/l);
+  const r=[f[1]*up[2]-f[2]*up[1],f[2]*up[0]-f[0]*up[2],f[0]*up[1]-f[1]*up[0]];
+  const cl=Math.cos(st.lean),sl=Math.sin(st.lean);const up2=up.map((v,i)=>v*cl+r[i]*sl);
+  const X=f.map(v=>-v),Y=up2.slice();
+  st.pitch=(st.pitch??pitch)+(pitch-(st.pitch??pitch))*Math.min(1,dt*(st.air?9:30));
+  const cp=Math.cos(st.pitch),sp=Math.sin(st.pitch);
+  const X2=X.map((v,i)=>v*cp-Y[i]*sp),Y2=Y.map((v,i)=>Y[i]*cp+v*sp);X.splice(0,3,...X2);Y.splice(0,3,...Y2);
+  const Z=[X[1]*Y[2]-X[2]*Y[1],X[2]*Y[0]-X[0]*Y[2],X[0]*Y[1]-X[1]*Y[0]];
+  const S=SCALE,mo=game.morph,sy=Math.max(0.72,Math.min(1.15,1+st.sq*0.16))*(1+0.08*mo),sx=(1-(Math.max(0.72,Math.min(1.15,1+st.sq*0.16))-1)*0.5)*(1-0.1*mo);
+  const pos=[st.x+up2[0]*FOOT*S,gy+up2[1]*FOOT*S*sy+lift,st.z+up2[2]*FOOT*S];
+  st.yW=pos[1];st.vyW=(st.yW-yBefore)/dt;
+  model.set([X[0]*S*sx,X[1]*S*sx,X[2]*S*sx,0,Y[0]*S*sy,Y[1]*S*sy,Y[2]*S*sy,0,Z[0]*S*sx,Z[1]*S*sx,Z[2]*S*sx,0,pos[0],pos[1],pos[2],1]);
+  game.update(dt,pos);
+  // ---- chase camera: calm height, the motion lives in distance and framing; jumps lift it only partly
+  const C=st.camS||(st.camS={});
+  const accel=(st.speed-(C.lastSpeed??st.speed))/Math.max(dt,1e-3);C.lastSpeed=st.speed;
+  let dyw=st.yaw-(C.yaw??st.yaw);dyw=Math.atan2(Math.sin(dyw),Math.cos(dyw));
+  const cyaw=spr(C,'yaw',(C.yaw??st.yaw)+dyw,2.2,1.0,dt);
+  const cdist=spr(C,'dist',CD*(1+st.speed*0.006)+Math.max(-0.5,Math.min(1.0,accel*0.06))+st.airH*0.25,0.9,0.95,dt);
+  const cy=Math.max(gy-2.2,Math.min(gy+2.2,spr(C,'y',hgt(st.cx,st.cz),1.3,1.0,dt)))+spr(C,'jy',st.airH*0.86,1.9,1.0,dt);   // long flights: the camera rises with him
+  const side=spr(C,'side',0.5-st.tw*1.2,1.4,1.0,dt);
+  const cfx=Math.sin(cyaw),cfz=Math.cos(cyaw),crx=-cfz,crz=cfx;
+  const cam=[st.cx-cfx*cdist+crx*side,cy+CH+cdist*0.15,st.cz-cfz*cdist+crz*side];
+  cam[1]=Math.max(cam[1],hgt(cam[0],cam[2])+1.7);
+  // over the crest of a hill the camera lifts just enough to keep him in sight
+  {let need=0;const ry=st.yW+0.7;for(const f of[0.25,0.5,0.75]){const hh=hgt(cam[0]+(st.x-cam[0])*f,cam[2]+(st.z-cam[2])*f)+1.1;need=Math.max(need,(hh-ry*f)/(1-f)-cam[1])}
+   cam[1]+=spr(C,'see',Math.max(0,need),3,1.0,dt)}
+  st.fov+=((50+st.speed*0.4+Math.max(0,accel)*0.15+7*st.kick)-st.fov)*Math.min(1,dt*3);
+  const look=spr(C,'sl',Math.max(-0.5,Math.min(0.5,(hgt(st.cx+cfx*16,st.cz+cfz*16)-hgt(st.cx,st.cz))/16))*1.7,0.9,1.0,dt);   // the view follows the lie of the land: down into a descent, up a climb
+  const lk=[st.cx+cfx*9+crx*side*0.4,cy+0.4+look+st.airH*0.2,st.cz+cfz*9+crz*side*0.4];
+  {const roll=spr(C,'roll',(n[0]*crx+n[2]*crz)*0.24,1.2,1.0,dt);camera.up.set(crx*Math.sin(roll),Math.cos(roll),crz*Math.sin(roll))}   // on a wall the horizon tips with him
+  camera.position.fromArray(cam);camera.lookAt(spr(C,'lx',lk[0],4,1.0,dt),lk[1],spr(C,'lz',lk[2],4,1.0,dt));
+  uBlur.value+=(Math.max(0,Math.min(1,(st.speed-30)/22))*0.028+0.02*(st.kick||0)-uBlur.value)*Math.min(1,dt*4);
+  camera.fov=Math.min(95,st.fov);camera.updateProjectionMatrix();camera.updateMatrixWorld();
+  sky.position.copy(camera.position);
+  for(const Ly of LAYERS)Ly.uO.value.set(Math.round(st.x/Ly.S)*Ly.S,Math.round(st.z/Ly.S)*Ly.S+Ly.ahead);
+  for(const s of puffs)if(s.position.z<st.z-25||Math.abs(s.position.z-st.z)>200)seedPuff(s,st.z,true);
+  if(!rabbit){pipe.render();return}
+  // ---- pose
+  const R=rabbit;R.root.matrix.fromArray(model);R.root.matrixWorldNeedsUpdate=true;
+  // authored clips: run at three paces, leaning turns, jump, glide, landing — blended by what the rabbit is doing
+  {const acts=R.acts||(R.acts={}),act=n=>acts[n]||(acts[n]=(()=>{const c=R.gltf.animations.find(c=>c.name===n),a=R.mixer.clipAction(c);a.play();a.setEffectiveWeight(0);a._d=c.duration;return a})());
+   const cl01=x=>Math.min(1,Math.max(0,x)),k=Math.min(1,dt*22),airOn=st.air&&(st.jumped||st.airT>0.07);
+   st.wj+=((airOn?1:0)-st.wj)*k;st.wl+=((st.landing&&!st.air?1:0)-st.wl)*k;st.wg=(st.wg||0)+((st.air&&st.hold&&st.jvy<0?1:0)-(st.wg||0))*Math.min(1,dt*7);
+   const base=Math.max(0,1-st.wj-st.wl),s=st.speed,wLo=cl01((30-s)/14),wSp=cl01((s-30)/20),wRu=1-wLo-wSp;
+   const tw=st.tw*Math.min(1,s/20),wt=Math.min(1,Math.abs(tw))*0.9,str=base*(1-wt);
+   const W={Run:str*wRu,Lope:str*wLo,Sprint:str*wSp,TurnR:tw>0?base*wt:0,TurnL:tw<0?base*wt:0,Jump:st.wj*(1-st.wg),Glide:st.wj*st.wg,Land:st.wl};
+   for(const n in W){const a=act(n);a.setEffectiveWeight(W[n]);
+     a.time=n==='Jump'?Math.min(0.999,st.ja)*a._d:n==='Glide'?((st.t*0.9)%1)*a._d:n==='Land'?Math.min(0.999,Math.max(0,(st.ph-0.5)*2))*a._d:st.ph*a._d}}
+  R.mixer.update(0);R.root.updateMatrixWorld(true);
+  twist(R.head,f,-st.lean*0.55);                                   // the head stays level while the body leans
+  earPhysics(R,dt,st,st.t);
+  R.root.updateMatrixWorld(true);R.sm.matrix.copy(R.mesh.matrixWorld);R.sm.matrixWorldNeedsUpdate=true;
+  uBaseY.value=pos[1]-FOOT*S;
+  // contacts → landing rings and push-off bursts
+  if(landed)footfall(st.x,gy,st.z,Math.min(2.4,0.7+st.landK*0.6),-fx,-fz);
+  if(!st.air&&!landed){if(crossed(st.lastPh,st.ph,0.9)||crossed(st.lastPh,st.ph,0.5)){st.landT=0;st.landK=1;footfall(st.x,gy,st.z,0.55,-fx,-fz)}else st.landT+=dt;
+    if(crossed(st.lastPh,st.ph,0.11))st.pushT=0;else st.pushT+=dt}
+  else{if(!landed)st.landT+=dt;if(!took)st.pushT+=dt}
+  st.lastPh=st.ph;const ph=st.ph;
+  uPool.value.set(st.x,0,st.z);uLand.value=Math.exp(-st.landT*6)*st.landK;
+  // ---- the fluid's window: follows the rabbit's spot (not the small hops), a little above and behind it
+  const bx=-fx,bz=-fz;
+  {_A.set(st.x+bx*0.3,st.yW+0.4,st.z+bz*0.3);camera.getWorldDirection(_fw);const depth=Math.max(1,_A.clone().sub(camera.position).dot(_fw));
+   const k=1/(2*Math.tan(camera.fov*Math.PI/360)*depth),hy=WIN_UNITS*k/2,hx=hy*WIN_A/(W/H);
+   _oc.copy(uWc.value);toScr(_A,uWc.value);uWh.value.set(hx,hy);
+   if(winInit)uShift.value.set(Math.max(-0.2,Math.min(0.2,(uWc.value.x-_oc.x)/(2*hx))),Math.max(-0.2,Math.min(0.2,(uWc.value.y-_oc.y)/(2*hy))));winInit=true;
+   maskCam.copy(camera);maskCam.setViewOffset(W,H,(uWc.value.x-hx)*W,(uWc.value.y-hy)*H,2*hx*W,2*hy*H)}
+  // wind of the run: straight back along the path actually flown (down-and-back while rising, up-and-back while falling)
+  R.pelvis.getWorldPosition(_w);toUV(_w,uCtr.value);
+  const vy=st.air?st.jvy/Math.max(8,st.speed):0;
+  const back=_w.clone().add(new THREE.Vector3(bx-crx*st.steer*0.5,-vy,bz-crz*st.steer*0.5));toUV(back,_u2);
+  const spd=st.speed/48,wk=Math.min(0.32,spd*spd);
+  const toCam=camera.position.clone().sub(_w).normalize(),tc=toCam.x*bx+toCam.z*bz;
+  uWind.value.copy(_u2.sub(uCtr.value)).multiply(new THREE.Vector2(sw,sh)).multiplyScalar(wk*15*(1-0.25*tc*tc));
+  uToward.value=Math.max(0,tc)*wk*2.6;
+  uFlow.value.x-=_u2.x*WIN_A*7.2*0.05*st.speed*dt;uFlow.value.y-=_u2.y*7.2*0.05*st.speed*dt;
+  {const ix=_u2.x*WIN_A,iy=_u2.y,ll=Math.hypot(ix,iy)||1,k=1-0.15*tc*tc;uTng.value.set(ix/ll*k*0.85,iy/ll*k*0.85-0.55)}
+  {const ix=_u2.x*WIN_A,iy=_u2.y,l=Math.hypot(ix,iy)||1,wn=Math.min(1,wk/0.32);let ax=ix/l*wn*1.1+0.18*Math.sin(st.t*0.7),ay=iy/l*wn*1.1-0.8;const m=Math.hypot(ax,ay)||1,k=Math.min(1,dt*4);uAx.value.x+=(ax/m-uAx.value.x)*k;uAx.value.y+=(ay/m-uAx.value.y)*k}
+  toUV(new THREE.Vector3(st.x,gy,st.z),_u);uGround.value=_u.y+Math.max(0,tc-0.35)*4;
+  // body parts stir the air with their own motion
+  R.SPL.forEach((s,i)=>{s.b.getWorldPosition(_w);toUV(_w,_u);
+    let vx=s.prev?(_u.x-s.prev.x)/dt*sw:0,vyy=s.prev?(_u.y-s.prev.y)/dt*sh:0;const m=Math.hypot(vx,vyy);if(m>900){vx*=900/m;vyy*=900/m}
+    s.prev=(s.prev||new THREE.Vector2()).copy(_u);uSp[i].value.set(_u.x,_u.y,vx*0.9,vyy*0.9);uSr[i].value=s.r*0.55});
+  const land=Math.exp(-st.landT*9)*spd*45*st.landK,push=Math.exp(-st.pushT*9)*spd*90*(took||st.air?1.8:1);
+  const hindLand=crossed(0.86,0.95,ph);
+  (hindLand?R.toeL:R.handL).getWorldPosition(_w);toUV(_w,_u);uBurst[0].value.set(_u.x,_u.y,land,0.028);
+  (hindLand?R.toeR:R.handR).getWorldPosition(_w);toUV(_w,_u);uBurst[1].value.set(_u.x,_u.y,land,0.028);
+  R.pelvis.getWorldPosition(_w);toUV(_w,_u);uBurst[2].value.set(_u.x,_u.y,push,0.045);
+  // ---- simulate
+  renderer.setClearColor(0x000000,0);renderer.setRenderTarget(maskRT);renderer.render(maskScene,maskCam);
+  run(mForces,velB);run(mCurl,curlRT);run(mVort,velA);
+  run(mDiv,divRT);run(mWarm,pB);for(let i=0;i<20;i++)run(i%2?mJacAB:mJacBA,i%2?pB:pA);
+  run(mGrad,velB);run(mAdvV,velA);
+  run(mAdvD,dyeB);run(mCopy,dyeA);
+  renderer.setRenderTarget(null);
+  pipe.render();
+}
+setupRabbit().then(()=>{$('msg').remove();window.__ready=true}).catch(e=>{$('msg').textContent='Could not load: '+e.message;console.error(e)});
+window.__step=dt=>frame(dt);window.__st=st;
+let last=performance.now(),fa=0,fn=0;
+if(!MANUAL)renderer.setAnimationLoop(now=>{const dt=(now-last)/1000;last=now;fa+=dt;fn++;if(fa>0.5){$('info').textContent=Math.round(fn/fa)+' fps · '+(renderer.backend.isWebGPUBackend?'WebGPU':'WebGL2');fa=0;fn=0}frame(dt)});
+
+</script>
+</body>
+</html>
