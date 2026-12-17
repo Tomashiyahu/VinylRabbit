@@ -39,7 +39,7 @@
 <script type="module">
 import * as THREE from 'three/webgpu';
 import {Fn,uniform,vec2,vec3,vec4,float,texture,uv,exp,clamp,max,length,dot,mix,smoothstep,pow,abs,normalize,
-        mx_noise_float,If,positionGeometry,normalWorld,positionWorld,cameraPosition,time,pass,fwidth,min,sin,select,hash,step,fract,positionLocal,attribute} from 'three/tsl';
+        mx_noise_float,If,instancedBufferAttribute,round,positionGeometry,normalWorld,positionWorld,cameraPosition,time,pass,fwidth,min,sin,select,hash,step,fract,positionLocal,attribute} from 'three/tsl';
 import {bloom} from 'three/addons/tsl/display/BloomNode.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 
@@ -82,17 +82,22 @@ const dome=Fn(([q])=>{const i=q.sub(0.5).floor(),f=q.sub(i);let m=float(9);
 const tCloud=Fn(([p,adx])=>{
   const d=vec2(uFlowT.mul(0.012),uFlowT.mul(0.008)),cd=length(p.sub(cameraPosition.xz));   // far away only the big forms remain
   const sm=mx_noise_float(p.mul(0.045).add(d)).mul(0.35).add(mx_noise_float(p.mul(0.13).sub(d.mul(2)).add(4.1)).mul(0.15)).add(0.5);
-  const fb=mix(sm,dome(p.mul(0.12).add(d.mul(2))).mul(0.6).add(dome(p.mul(0.31).sub(d.mul(3)).add(3.1)).mul(0.4)),smoothstep(18,40,adx));
+  const carpet=dome(p.mul(0.22).add(d.mul(3))).mul(0.65).add(dome(p.mul(0.55).sub(d.mul(4)).add(2.3)).mul(0.35));          // the run: a carpet of little rounded heads
+  const fb=mix(mix(sm,carpet,0.6),dome(p.mul(0.12).add(d.mul(2))).mul(0.6).add(dome(p.mul(0.31).sub(d.mul(3)).add(3.1)).mul(0.4)),smoothstep(18,40,adx));
   const h=fb.sub(0.3).mul(smoothstep(18,40,adx).mul(1.6).add(0.9)).mul(smoothstep(520,260,cd)).toVar(),oc=fb.toVar();
+  // the terraces are banks of cloud: big round heads carrying smaller ones (so their edges are billows, not cut ledges)
+  If(adx.greaterThan(16),()=>{const bk=smoothstep(16,40,adx).mul(float(1).sub(smoothstep(160,260,adx)));
+    const b1=dome(p.mul(0.045).add(d)).mul(smoothstep(800,400,cd)),b2=dome(p.mul(0.11).sub(d.mul(2)).add(5.7)).mul(smoothstep(400,200,cd));
+    h.addAssign(bk.mul(b1.sub(0.35).mul(11).add(b2.sub(0.3).mul(4.5))));oc.assign(mix(oc,b1.mul(0.55).add(b2.mul(0.45)),bk))});
   for(const f of uFoot){const r=length(p.sub(f.xy)),age=uNow.sub(f.z),ring=r.sub(age.mul(7).add(0.7));
     h.addAssign(exp(ring.mul(ring).mul(-1.0)).mul(0.5).sub(exp(r.mul(r).mul(-0.45)).mul(0.5)).mul(exp(age.mul(-3))).mul(f.w))}
   If(adx.greaterThan(110),()=>{
     const env=smoothstep(110,320,adx),far=smoothstep(150,900,adx);
     const mass=smoothstep(0.34,0.76,mx_noise_float(p.mul(0.0055).add(d.mul(0.3))).mul(0.5).add(0.5));
-    const d1=dome(p.mul(0.013).add(d)),d2=dome(p.mul(0.036).sub(d).add(7.3)).mul(smoothstep(1500,750,cd)),d3=dome(p.mul(0.1).add(d.mul(2)).add(1.9)).mul(smoothstep(340,170,cd));
+    const d1=dome(p.mul(0.008).add(d)),d2=dome(p.mul(0.03).sub(d).add(7.3)).mul(smoothstep(700,350,cd)),d3=dome(p.mul(0.1).add(d.mul(2)).add(1.9)).mul(smoothstep(340,170,cd));
     // each size of head keeps its own real size: great masses carry smaller heads, which carry smaller ones still
     let small=d2.mul(24).add(d3.mul(8));if(!LITE)small=small.add(dome(p.mul(0.29).add(5.5)).mul(2.6).mul(smoothstep(150,75,cd)));
-    h.addAssign(env.mul(mass.mul(mass).mul(300).add(16).add(far.mul(mass).mul(300))).mul(d1.sub(0.2)).add(env.mul(mass.mul(0.8).add(0.2)).mul(small)));
+    h.addAssign(env.mul(mass.mul(mass).mul(170).add(16).add(far.mul(mass).mul(120))).mul(d1.sub(0.2).max(0).pow(0.6)).add(env.mul(mass.mul(0.8).add(0.2)).mul(small)));
     oc.assign(mix(oc,d1.mul(0.4).add(d2.mul(0.35)).add(d3.mul(0.25)),env))});
   return vec2(h,oc)});
 // the lie of the land under the cloud (what the rabbit actually runs on): x = height, y = distance from the path
@@ -106,7 +111,7 @@ const tBase=Fn(([p])=>{
   // the sides: tiers of cloud stepping up from the valley like great terraces (ledges wander along the run), or an open edge
   const sd=select(dx.greaterThan(0),float(1),float(-1)),ww=wd.mul(26),z=p.y;
   const jit=k=>mx_noise_float(vec2(z.mul(0.006).add(k*3.7),sd.mul(5).add(k))).mul(9);
-  const ledge=(at,ht)=>smoothstep(at,at.add(13),adx).mul(ht);
+  const ledge=(at,ht)=>smoothstep(at,at.add(22),adx).mul(ht);
   const n2=mx_noise_float(vec2(z.mul(0.0031),sd.mul(11)));
   const tier=ledge(ww.add(jit(1)),n2.mul(8).add(17)).add(ledge(ww.add(26).add(jit(2)),mx_noise_float(vec2(z.mul(0.004),sd.mul(7).add(2))).mul(10).add(20))).add(ledge(ww.add(60).add(jit(3)),float(34))).add(smoothstep(ww.add(100),ww.add(260),adx).mul(120));
   const open=smoothstep(0.18,0.38,mx_noise_float(vec2(z.mul(0.0024).add(40),sd.mul(17))));                              // here the land just ends: a long fall into the cloud sea
@@ -149,21 +154,18 @@ const terrCol=Fn(()=>{
   // the cloud is light, like the rabbit: a slow smoke of it, with brighter threads that drift and curl
   const wisp=mx_noise_float(p.mul(0.035).add(vec2(uFlowT.mul(0.02),0))).mul(0.5).add(0.5);
   const alt=smoothstep(8,140,w.y.sub(uBaseY));
-  // the valley floor: a smooth carpet of deeper sky-blue cloud combed by the wind of the run (so the rabbit of light stands out on it)
   const floorK=float(1).sub(smoothstep(16,38,abs(dx)));
-  const comb=mx_noise_float(vec3(w.x.mul(0.9),w.z.mul(0.07),uFlowT.mul(0.3))).mul(0.5).add(0.5);
-  const streak=comb.pow(3).mul(nearK).mul(floorK);
-  const lum=wrap.mul(wrap).mul(0.75).mul(occ.mul(0.7).add(0.3)).add(occ.mul(occ).mul(0.3)).add(alt.mul(0.3)).add(wisp.mul(0.08));
-  const steep=smoothstep(0.35,0.8,float(1).sub(n.y));
-  const sy=w.y.add(mx_noise_float(p.mul(0.03)).mul(2.5)),band=fract(sy.mul(0.16)),strat=smoothstep(0.0,0.1,band).mul(smoothstep(0.45,0.25,band));
-  const shadow=vec3(0.10,0.27,0.84),mid=vec3(0.40,0.64,1.0),light=vec3(0.97,0.99,1.0);
-  let col=mix(shadow,mid,smoothstep(0.16,0.36,lum));
-  col=mix(col,light,smoothstep(0.5,0.72,lum));
-  col=mix(col,mix(col,vec3(0.16,0.40,0.95),0.85).add(vec3(1,1,1).mul(streak).mul(0.16)),floorK);
-  col=mix(col,col.mul(0.86).add(vec3(1,1,1).mul(strat).mul(0.14)),steep);                                       // broad bands of light along the terrace faces
-  const rim=pow(float(1).sub(max(dot(n,Vn),0)),2.5);
-  col=col.add(vec3(0.9,0.97,1.0).mul(rim).mul(0.22));
-  col=col.mul(uBeat.mul(0.08).add(0.96)).add(vec3(0.5,0.7,1.0).mul(wisp).mul(uEnergy.mul(0.06).add(uBeat.mul(0.06))));
+  const ndl=dot(n,KEY),sunlit=smoothstep(-0.25,0.65,ndl);                              // a soft terminator: cloud has no hard shadow edge
+  const ao=occ.mul(0.75).add(0.25);                                                     // creases between the heads hold the shade
+  const lum=sunlit.mul(ao).mul(0.85).add(alt.mul(0.15)).add(wisp.mul(0.05));
+  // the run is a deeper sky-blue cloud (so the rabbit of light reads on it); the banks around it are white cumulus
+  const deep=mix(vec3(0.30,0.46,0.86),vec3(0.13,0.27,0.74),floorK),shade=mix(vec3(0.60,0.74,0.97),vec3(0.30,0.48,0.90),floorK),lit=mix(vec3(0.96,0.97,0.98),vec3(0.62,0.77,1.0),floorK);
+  let col=mix(deep,shade,smoothstep(0.05,0.4,lum));
+  col=mix(col,lit,smoothstep(0.38,0.85,lum));
+  const rim=pow(float(1).sub(max(dot(n,Vn),0)),3);
+  const through=max(dot(Vn.negate(),KEY),0).mul(0.6).add(0.4);
+  col=col.add(vec3(1.0,0.98,0.94).mul(rim).mul(through).mul(float(0.5).sub(floorK.mul(0.3))));                     // light glowing through the thin edges of every head
+  col=col.mul(uBeat.mul(0.06).add(0.97)).add(vec3(0.6,0.75,1.0).mul(wisp).mul(uEnergy.mul(0.05).add(uBeat.mul(0.05))));
   const pd=w.xz.sub(uPool.xz),pr=dot(pd,pd);
   const pool=vec3(0.55,0.72,1.0).mul(exp(pr.mul(-0.35)).mul(0.1).add(exp(pr.mul(-1.4)).mul(uLand).mul(0.35)));
   const od=w.xz.sub(uOrb.xy),orbL=vec3(0.4,0.66,1.0).mul(exp(dot(od,od).mul(-0.07))).mul(uOrb.z);   // the next orb lights the cloud beneath it
@@ -190,6 +192,21 @@ function burst(x,y,z){for(let i=0;i<8;i++){const q=kicks[kickI=(kickI+1)%kicks.l
 function kicksStep(dt){for(const q of kicks){if(q.age>=q.life){q.s.visible=false;continue}q.age+=dt;const a=Math.min(1,q.age/q.life);
   q.s.position.addScaledVector(q.v,dt);q.v.multiplyScalar(Math.exp(-dt*2.2));q.s.scale.setScalar(q.sz*(0.5+2.2*a)*Math.sqrt(1-a))}}
 
+let fluffC=null;
+// cloud fluff: soft puffs that sit on the banks of cloud (placed on the GPU, on the same land the GPU draws)
+{const NF=LITE?520:1400,T=300,r=new Float32Array(NF*4);for(let i=0;i<NF*4;i++)r[i]=Math.random();
+ const m=new THREE.SpriteNodeMaterial({transparent:true,depthWrite:false});const ra=instancedBufferAttribute(new THREE.InstancedBufferAttribute(r,4),'vec4');
+ const uC=uniform(new THREE.Vector2());fluffC=uC;
+ const at=Fn(()=>{const base=ra.xy.mul(T),q=base.add(round(uC.sub(base).div(T)).mul(T)),b=tBase(q),adx=b.y;
+   const keep=smoothstep(17,30,adx).mul(float(1).sub(smoothstep(180,240,adx)));
+   const sz=ra.z.mul(ra.z).mul(9).add(3.5).mul(keep);
+   return vec4(q.x,tHgt(q).add(sz.mul(0.18)),q.y,sz)})();
+ m.positionNode=at.xyz;m.scaleNode=vec2(at.w,at.w.mul(0.8));
+ const fogK=Fn(()=>{const dd=length(positionWorld.sub(cameraPosition));return smoothstep(14,40,dd).mul(smoothstep(300,180,dd))})();
+ const q=uv().mul(2).sub(1),rr=dot(q,q);
+ m.colorNode=fogged(mix(vec3(0.62,0.75,0.97),vec3(1.0,0.99,0.97),smoothstep(-0.6,0.7,q.y.add(q.x.mul(0.2)))));
+ m.opacityNode=max(float(1).sub(rr),0).pow(1.6).mul(0.85).mul(fogK);
+ const sp=new THREE.Sprite(m);sp.count=NF;sp.frustumCulled=false;sp.renderOrder=3;scene.add(sp)}
 // floating cloud puffs for parallax
 const NP=320,puffs=[];
 {const m=new THREE.SpriteNodeMaterial({transparent:true,depthWrite:false});
@@ -794,6 +811,7 @@ function frame(dt){
   camera.fov=Math.min(95,st.fov);camera.updateProjectionMatrix();camera.updateMatrixWorld();
   sky.position.copy(camera.position);
   for(const Ly of LAYERS)Ly.uO.value.set(Math.round(st.x/Ly.S)*Ly.S,Math.round(st.z/Ly.S)*Ly.S+Ly.ahead);
+  if(fluffC)fluffC.value.set(camera.position.x,camera.position.z);
   for(const s of puffs)if(s.position.z<st.z-25||Math.abs(s.position.z-st.z)>200)seedPuff(s,st.z,true);
   if(!rabbit){pipe.render();return}
   // ---- pose
