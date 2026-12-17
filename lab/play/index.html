@@ -65,7 +65,13 @@ const course=(z,c)=>{const x=Math.max(0,Math.min(PN-1.001,(z-CRS.z0)/CRS.dz)),i=
 const tCourse=Fn(([z])=>{const x=clamp(z.sub(uPz.x).div(uPz.y),0,PN-1.001),i=x.floor();
   return mix(texture(pathTex,vec2(i.add(0.5).div(PN),0.5)),texture(pathTex,vec2(i.add(1.5).div(PN),0.5)),x.sub(i))});
 const pathX=z=>26*Math.sin(z*0.011)+9*Math.sin(z*0.027+1.7)+course(z,0);
-function hgt(x,z){const dx=x-pathX(z),wl=course(z,2),wd=course(z,3)||1;return TW.bank*(1+0.5*wl)*(1-Math.exp(-dx*dx*(1+0.7*wl)/(260*wd*wd)))+0.8*Math.sin(z*0.035+1.3)+0.3*Math.sin(x*0.11+z*0.05)*Math.sin(z*0.09)+TW.hill*Math.sin(z*0.1+0.5)*(0.6+0.4*Math.sin(z*0.013))+22*Math.sin(z*0.0045+1)+9*Math.sin(z*0.012+2)+course(z,1)}
+// three lines to ride, side by side: a left line of big kickers, a middle line of quick rollers, a right line of mid jumps.
+// each line wanders a little and swells and fades along the way, so the choice of path keeps changing
+const BMX=[[-8,4.2,92,0.3,3.4],[0,1.5,27,0.0,3.0],[8,2.8,56,0.6,3.2]],sm01=t=>{t=Math.min(1,Math.max(0,t));return t*t*(3-2*t)};
+function bmx(dx,z,wl){let h=0;for(let j=0;j<3;j++){const[c0,A,P,ph,w]=BMX[j],c=c0+1.8*Math.sin(z*0.017+j*2.1),u=z/P+ph,r=u-Math.floor(u);
+  const q=(dx-c)/w;h+=A*Math.max(0,0.55+0.45*Math.sin(z*0.006+j*1.7))*sm01(r/0.78)*(1-sm01((r-0.78)/0.2))*Math.exp(-q*q)}
+  return h*(1-Math.min(1,Math.max(0,wl)))}
+function hgt(x,z){const dx=x-pathX(z),wl=course(z,2),wd=course(z,3)||1;return TW.bank*(1+0.5*wl)*(1-Math.exp(-dx*dx*(1+0.7*wl)/(260*wd*wd)))+0.8*Math.sin(z*0.035+1.3)+0.3*Math.sin(x*0.11+z*0.05)*Math.sin(z*0.09)+TW.hill*Math.sin(z*0.1+0.5)*(0.6+0.4*Math.sin(z*0.013))+22*Math.sin(z*0.0045+1)+9*Math.sin(z*0.012+2)+course(z,1)+bmx(dx,z,wl)}
 // ---------- the cloud the world is made of (shared by the shader and by the game) ----------
 // Two tileable 3D noises of round cells (inverted Worley, three octaves): the 'heads' of cumulus.
 function worleyTile(N,freqs,wts,seed){const f=new Float32Array(N*N*N);let lo=9,hi=-9;
@@ -132,13 +138,17 @@ const tCloud=Fn(([p,adx])=>{
     oc.assign(mix(oc,d1.mul(0.4).add(d2.mul(0.35)).add(d3.mul(0.25)),env))});
   return vec2(h,oc)});
 // the lie of the land under the cloud (what the rabbit actually runs on): x = height, y = distance from the path
+const tBmx=(dx,z,wl)=>{let h=float(0);[[-8,4.2,92,0.3,3.4],[0,1.5,27,0.0,3.0],[8,2.8,56,0.6,3.2]].forEach(([c0,A,P,ph,w],j)=>{
+  const c=sin(z.mul(0.017).add(j*2.1)).mul(1.8).add(c0),r=z.div(P).add(ph).fract(),q=dx.sub(c).div(w);
+  h=h.add(max(sin(z.mul(0.006).add(j*1.7)).mul(0.45).add(0.55),0).mul(A).mul(smoothstep(0,0.78,r)).mul(float(1).sub(smoothstep(0.78,0.98,r))).mul(exp(q.mul(q).negate())))});
+  return h.mul(float(1).sub(clamp(wl,0,1)))};
 const tBase=Fn(([p])=>{
   const cs=tCourse(p.y),wd=max(cs.w,0.6);
   const dx=p.x.sub(sin(p.y.mul(0.011)).mul(26).add(sin(p.y.mul(0.027).add(1.7)).mul(9)).add(cs.x)),adx=abs(dx);
   const bank=float(1).sub(exp(dx.mul(dx).negate().mul(cs.z.mul(0.7).add(1)).div(wd.mul(wd).mul(260)))).mul(uBank).mul(cs.z.mul(0.5).add(1));
   const roll=sin(p.y.mul(0.035).add(1.3)).mul(0.8);
   const lump=sin(p.x.mul(0.11).add(p.y.mul(0.05))).mul(sin(p.y.mul(0.09))).mul(0.3);
-  const floor=bank.add(roll).add(lump).add(sin(p.y.mul(0.1).add(0.5)).mul(uHill).mul(sin(p.y.mul(0.013)).mul(0.4).add(0.6))).add(sin(p.y.mul(0.0045).add(1)).mul(22)).add(sin(p.y.mul(0.012).add(2)).mul(9)).add(cs.y);
+  const floor=bank.add(roll).add(lump).add(sin(p.y.mul(0.1).add(0.5)).mul(uHill).mul(sin(p.y.mul(0.013)).mul(0.4).add(0.6))).add(sin(p.y.mul(0.0045).add(1)).mul(22)).add(sin(p.y.mul(0.012).add(2)).mul(9)).add(cs.y).add(tBmx(dx,p.y,cs.z));
   // the sides: tiers of cloud stepping up from the valley like great terraces (ledges wander along the run), or an open edge
   const sd=select(dx.greaterThan(0),float(1),float(-1)),ww=wd.mul(26),z=p.y;
   const jit=k=>mx_noise_float(vec2(z.mul(0.006).add(k*3.7),sd.mul(5).add(k))).mul(9);
@@ -811,7 +821,9 @@ function frame(dt){
   st.yaw-=st.steer*dt*Math.max(0.55,1.6-0.018*st.speed)*(st.air?0.55:1);
   if(game.playing){const want=Math.atan((pathX(st.z+8)-pathX(st.z))/8)+Math.max(-0.4,Math.min(0.4,(Math.max(-10,Math.min(10,st.x-pathX(st.z)))-(st.x-pathX(st.z)))*0.05));   // the path carries him forward; steering moves him across it
     let d=want-st.yaw;d=Math.atan2(Math.sin(d),Math.cos(d));st.yaw+=d*Math.min(1,dt*(Math.abs(sIn)>0.1?0.5:2.2))}
-  if(game.playing){const off=st.x-pathX(st.z),lim=game.holdN&&game.holdN.wall?16:13.5;if(Math.abs(off)>lim)st.x-=(off-Math.sign(off)*lim)*Math.min(1,dt*5)}
+  {const off=st.x-pathX(st.z),lim=game.holdN&&game.holdN.wall?16:13.5;
+   if(Math.abs(off)>lim){st.x-=off-Math.sign(off)*lim;const hd=Math.atan((pathX(st.z+8)-pathX(st.z))/8);
+     if(Math.sign(off)*Math.sin(st.yaw-hd)>0){let d=hd-st.yaw;d=Math.atan2(Math.sin(d),Math.cos(d));st.yaw+=d*Math.min(1,dt*12)}}}
   // how hard the rabbit is turning: the player's steering plus the bends of the land itself (those lean him and swing the camera too)
   {const hd=Math.atan((pathX(st.z+8)-pathX(st.z))/8),rate=Math.max(0.55,1.6-0.018*st.speed);
    st.bend=(st.bend||0)+((st.hdP===undefined?0:Math.max(-1,Math.min(1,-(hd-st.hdP)/dt/rate)))-(st.bend||0))*Math.min(1,dt*5);st.hdP=hd;
