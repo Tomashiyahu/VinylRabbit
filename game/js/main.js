@@ -7,6 +7,7 @@ import{Rabbit}from'./rabbit.js';
 import{Flame}from'./flame.js';
 import{Fx}from'./fx.js';
 import{Room}from'./room.js';
+import{script,still,AT,START}from'./intro.js';
 import{Sound,firstSound,mono}from'./audio.js';
 import{Run,Auto}from'./run.js';
 
@@ -37,24 +38,27 @@ async function readySong(s){ // decoding needs the audio engine, which browsers 
   if(s.parts||MANUAL&&!s.files)return;if(s.files){if(MANUAL){s.env=null;return}const[x,y,z]=await Promise.all((await s.files).map(decode));s.parts={bed:x,dl:y,shine:z};s.trim=firstSound(x)-s.head;if(Math.abs(s.trim)>.12)s.trim=0;s.files=null;s.env=envelopes(mono(x),x.sampleRate);s.envTrim=s.trim}}
 async function ownSong(ab,name,progress){const b=await decode(ab);const x=mono(b);const a=await analyze(x,b.sampleRate,progress);return{...a,id:'own:'+name,title:name.replace(/\.[^.]+$/,'').replace(/^[0-9a-f]{8}-/,'').replace(/[_]+/g,' ').slice(0,60),by:'Your song',parts:{bed:b},trim:0,env:envelopes(x,b.sampleRate)}}
 function setSong(s){song=s;const mv=planMoves(s);course=new Course(s,mv);course.mv=mv;world.setCourse(course);U.uSr.value=0;
-  $('#track').textContent=s.title;$('#by').textContent=s.by;best()}
+  {const m=s.title.match(/^(.+?)\s+[-–—]\s+(.+)$/);room.label(m?m[2]:s.title,s.by!=='Your song'?s.by:m?m[1]:'')}$('#track').textContent=s.title;$('#by').textContent=s.by;best()}
 function best(){const b=store.get('best',{})[song.id];$('#best').textContent=b?`Best run: ${b}% of the light`:''}
 
 // ---------- state
 let last=performance.now(),spin=null,mode='load',T=0,run=null,auto=null,tr=0,shot=0,hist=[],camS={x:0,h:0,dip:0,dv:0,fov:0,fl:0,look:0,roll:0},sunA=null,rip=0,lastBeat=-1,secKind='',secN=0,ph=0,lastBar=-1;
 const st={R:[1,0,0],U:[0,1,0],T:[0,0,-1],x:0,h:0,ph:0,rate:2,speed:0,vh:0,air:false,airT:0,landT:9,landK:0,lat:0,morph:0,t:0,lope:0};
-const ui=m=>{mode=m;if(m==='run'||m==='fall')document.activeElement?.blur?.();document.body.dataset.mode=m};
+const ui=m=>{mode=m;if(m==='run'||m==='cut')document.activeElement?.blur?.();document.body.dataset.mode=m};
 
 const por=()=>clamp((1.15-W/H)/.6,0,1);   // how much of a standing phone this picture is
-function begin(){const q=por(),ch=makeChart(song,course.mv,{X:lerp(6.8,4.1,q),Y:lerp(9.0,10.6,q)});run=new Run(course,ch);fx.setPipes(ch.tubes,course,nominal,song);auto=Q.has('auto')?new Auto(run,{v:+(Q.get('v')||48),late:+(Q.get('late')||0),wob:+(Q.get('wob')||0)}):null;hist=[];fx.sparks=[];fx.bursts=[];fx.dusts=[];camS={dip:0,dv:0,fl:0};sunA=null;lastBeat=-1;lastBar=-1;secKind='';secN=0;drag=null;held.clear();learn={drag:0,draw:0};flame.reset();for(const r of U.uRip.value)r.z=9;mood.go('dawn',1);st.landT=9;hud(true)}
-async function play(){if(mode==='busy')return;const from=mode;sound.ensure();sound.ctx.resume?.();if(!song.parts){ui('busy');note('Loading the song');try{await readySong(song)}catch(e){console.error(e);ui(from);note('The song did not load. Check the connection and press Play again.',4000);return}note('')}
-  sound.load(song.parts||{bed:null},song.trim||0);begin();if(from==='title'||from==='load'){tr=0;ui('fall')}else start()}
-function start(){ui('run');sound.start(-2.6);T=-2.6;run.t=T;run.body.h=course.ground(course.s(T),0);}
+function begin(){const q=por();chart=makeChart(song,course.mv,{X:lerp(6.8,4.1,q),Y:lerp(9.0,10.6,q)});fx.setPipes(chart.tubes,course,nominal,song);fresh()}
+let chart=null;
+function fresh(){run=new Run(course,chart);run.wAll=Math.max(1,[...run.F.flatMap(f=>f.N),...run.B,...run.P.flatMap(p=>p.B)].reduce((a,n)=>a+n.w,0));T=START;run.t=T;run.body.h=course.ground(course.s(T),0);auto=Q.has('auto')?new Auto(run,{v:+(Q.get('v')||48),late:+(Q.get('late')||0),wob:+(Q.get('wob')||0)}):null;hist=[];fx.sparks=[];fx.bursts=[];fx.dusts=[];camS={dip:0,dv:0,fl:0};U.uRecF.value=U.uRecH.value=0;U.uBloom.value.set(0,9,0,0);sunA=null;lastBeat=-1;lastBar=-1;secKind='';secN=0;drag=null;held.clear();learn={drag:0,draw:0};flame.reset();for(const r of U.uRip.value)r.z=9;mood.go('void',1);st.landT=9;st.poseW=0;ph=0}
+async function play(){if(mode==='busy')return;const from=mode;sound.ensure();sound.ctx.resume?.();if(!song.parts){ui('busy');cut.load=.3;try{await readySong(song)}catch(e){console.error(e);ui(from);note('The song did not load. Check the connection and press Play again.',4000);return}}
+  sound.load(song.parts||{bed:null},song.trim||0);begin();if(from==='title'){probe();tr=0;steps=[];cut.f0=cut.fill||0;cut.b0=cut.busy||0;cut.fill=cut.busy=0;sound.crackle(.5);ui('cut')}else start()}
+function start(){ui('run');rabbit.root.visible=true;post.fin.uniforms.uBars.value=-.1;ph=st.ph;sound.crackle(0);sound.start(START);T=START;run.t=T;run.body.h=course.ground(course.s(T),0)}
+function skip(){if(mode==='cut'&&tr<AT.end-.6){flame.reset();sound.play('dash',.2,.8);start()}}
 function pause(){if(mode!=='run')return;ui('pause');sound.pause();letGo()}
 function resume(){if(mode!=='pause')return;ui('run');sound.resume()}
-function home(){sound.stop();sound.ctx?.resume();ui('title');tr=0;flame.reset();best()}
-function finish(){ui('done');const a=Math.round(run.share*100),B=store.get('best',{}),old=B[song.id]||0;if(a>old&&!auto){B[song.id]=a;store.set('best',B)}
-  $('#acc').textContent=a+'%';const on=Math.round(run.on/Math.max(1,run.got)*100);$('#d-line').textContent=(a>=100?'You drank all of the light.':a>=85?`You and ${song.title} were one thing.`:a>=60?'You caught most of the light.':a>=30?'The light is still up there.':'Reach up into the light and draw through it.')+(run.full>2?` ${run.full} of ${run.figs} constellations in full${on>=25?`, ${on}% right on the beat`:''}.`:'');$('#ring').style.strokeDashoffset=(1-run.share)*100;sound.stop();sound.wind(0,0)}
+function home(){sound.stop();sound.ctx?.resume();sound.wind(0,0);ui('title');cut.t0=shot;cut.fill=cut.busy=0;flame.reset();best()}
+function finish(){ui('done');resT=run.share;cut.t0=shot;cut.fill=cut.busy=0;sound.crackle(.35);const a=Math.round(run.share*100),B=store.get('best',{}),old=B[song.id]||0;if(a>old&&!auto){B[song.id]=a;store.set('best',B)}
+  $('#acc').textContent=a+'%';const on=Math.round(run.on/Math.max(1,run.got)*100);$('#d-line').textContent=(a>=100?'You drank all of the light.':a>=85?`You and ${song.title} were one thing.`:a>=60?'You caught most of the light.':a>=30?'The light is still up there.':'Reach up into the light and draw through it.')+(run.full>2?` ${run.full} of ${run.figs} constellations in full${on>=25?`, ${on}% right on the beat`:''}.`:'');sound.stop();sound.wind(0,0)}
 
 // ---------- hands
 // One rule everywhere: the rabbit goes where you point. A finger drags it from wherever it lands, the mouse leads it, keys and sticks push it eight ways.
@@ -62,7 +66,7 @@ const KEYS={ArrowLeft:[-1,0],KeyA:[-1,0],ArrowRight:[1,0],KeyD:[1,0],ArrowUp:[0,
 const keysNow=()=>{let x=0,y=0;for(const k of held){x+=KEYS[k][0];y+=KEYS[k][1]}return[clamp(x,-1,1),clamp(y,-1,1)]};
 const lean=()=>{if(run)[run.kx,run.ky]=keysNow()};
 function letGo(){held.clear();drag=null;if(run){run.kx=run.ky=0;run.release()}}
-addEventListener('keydown',e=>{if(e.code==='Escape'||e.code==='KeyP'){if(mode==='run')pause();else if(mode==='pause')resume();return}const d=KEYS[e.code];if(mode==='run'&&d){e.preventDefault();if(e.repeat||auto)return;ptr=null;run.abs=false;held.add(e.code);lean();const[x,y]=keysNow();if(x||y)run.tap(x,y,T)}else if(mode==='title'&&e.code==='Enter'&&document.activeElement===document.body)play()});
+addEventListener('keydown',e=>{if((e.code==='Escape'||e.code==='KeyP')&&mode!=='cut'){if(mode==='run')pause();else if(mode==='pause')resume();return}const d=KEYS[e.code];if(mode==='run'&&d){e.preventDefault();if(e.repeat||auto)return;ptr=null;run.abs=false;held.add(e.code);lean();const[x,y]=keysNow();if(x||y)run.tap(x,y,T)}else if(mode==='cut'&&['Escape','Enter','Space'].includes(e.code)){e.preventDefault();if(tr>.4)skip()}else if(mode==='title'&&e.code==='Enter'&&document.activeElement===document.body)play()});
 addEventListener('keyup',e=>{if(held.delete(e.code))lean()});
 // how many metres one pixel is, at the distance of the rabbit
 const mpp=()=>2*Math.tan(cam.fov*Math.PI/360)*(camS.dist||9)/H;
@@ -77,14 +81,16 @@ function mouse(t){if(!ptr||auto)return;const f=course.frame(course.s(t),F0);tmp.
 canvas.addEventListener('contextmenu',e=>e.preventDefault());document.addEventListener('touchmove',e=>{if(mode==='run')e.preventDefault()},{passive:false});
 const pad={};function pads(){const g=navigator.getGamepads?.()[0];if(!g)return;const b=i=>g.buttons[i]?.pressed?1:0,S=b(9),A=b(0);let x=b(15)-b(14),y=b(12)-b(13)+(b(0)?1:0);if(Math.hypot(g.axes[0]||0,g.axes[1]||0)>.28){x=clamp((g.axes[0]||0)*1.15,-1,1);y=clamp(-(g.axes[1]||0)*1.15,-1,1)}
   if(run&&mode==='run'&&!auto){const l=Math.hypot(x,y);if(l>.05||pad.l>.05){run.kx=x;run.ky=clamp(y,-1,1);ptr=null;run.abs=false}const an=Math.atan2(y,x);if(l>.7&&(!(pad.l>.7)||Math.abs(Math.atan2(Math.sin(an-pad.an),Math.cos(an-pad.an)))>.6)){run.tap(x,y,T);pad.an=an}pad.l=l}
-  if(A&&!pad.a&&mode==='title')play();if(S&&!pad.s){if(mode==='run')pause();else if(mode==='pause')resume();else if(mode==='title')play()}pad.s=S;pad.a=A}
+  if((A&&!pad.a||S&&!pad.s)&&mode==='cut'&&tr>.4)skip();if(A&&!pad.a&&mode==='title')play();if(S&&!pad.s){if(mode==='run')pause();else if(mode==='pause')resume();else if(mode==='title')play()}pad.s=S;pad.a=A}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});addEventListener('blur',()=>{if(run)letGo()});
 $('#play').onclick=play;$('#pauseb').onclick=pause;$('#resume').onclick=resume;$('#again2').onclick=()=>{sound.stop();sound.ctx?.resume();play()};$('#home').onclick=$('#home2').onclick=home;
-async function take(file){if(!file||mode==='busy')return;const was=mode==='done'?'title':mode==='title'?'title':null;if(!was)return;ui('busy');note('Listening to your song');try{const ab=await file.arrayBuffer();const s=await ownSong(ab,file.name,p=>note(`Listening to your song, ${Math.round(p*100)}%`));if(s.dur<25)throw new Error('short');setSong(s);songs.own=s;$('#back').hidden=false;note('');ui('title')}catch(e){console.error(e);ui('title');note(e.message==='short'?'That recording is too short to build a run. Pick a song of at least half a minute.':'That file could not be read. Try an MP3 or WAV file.',6000)}}
-$('#own').onclick=()=>$('#file').click();$('#file').onchange=e=>{take(e.target.files[0]);e.target.value=''};$('#back').onclick=()=>{setSong(songs.first);$('#back').hidden=true};
+async function take(file){if(!file||mode==='busy')return;const was=mode==='done'?'title':mode==='title'?'title':null;if(!was)return;ui('busy');cut.load=0;note('Listening to your song');try{const ab=await file.arrayBuffer();const s=await ownSong(ab,file.name,p=>{cut.load=p;note(`Listening to your song, ${Math.round(p*100)}%`)});if(s.dur<25)throw new Error('short');setSong(s);songs.own=s;$('#back').hidden=false;note('');ui('title');if(sound.ctx.state==='running')play()}catch(e){console.error(e);ui('title');note(e.message==='short'?'That recording is too short to build a run. Pick a song of at least half a minute.':'That file could not be read. Try an MP3 or WAV file.',6000)}}
+// a touch on the record itself also puts a song on it
+const pick=()=>{sound.ensure();sound.ctx.resume?.();$('#file').click()},onRec=e=>{const d=tmp.copy(room.rec.position).setFromMatrixPosition(room.rec.matrixWorld).distanceTo(cam.position),r=4.2/(d*Math.tan(cam.fov*Math.PI/360))*H/2;tmp.setFromMatrixPosition(room.rec.matrixWorld).project(cam);return Math.hypot((tmp.x*.5+.5)*W-e.clientX,(.5-tmp.y*.5)*H-e.clientY)<r};
+canvas.addEventListener('click',e=>{if(mode==='title'&&onRec(e))pick()});canvas.addEventListener('pointermove',e=>{canvas.style.cursor=mode==='title'&&e.pointerType==='mouse'&&onRec(e)?'pointer':''});
+$('#skip').onclick=skip;$('#own').onclick=pick;$('#file').onchange=e=>{take(e.target.files[0]);e.target.value=''};$('#back').onclick=()=>{setSong(songs.first);$('#back').hidden=true};
 addEventListener('dragover',e=>e.preventDefault());addEventListener('drop',e=>{e.preventDefault();take(e.dataTransfer.files[0])});
 let noteTimer;function note(s,ms){clearTimeout(noteTimer);$('#note').textContent=s;$('#note').classList.toggle('on',!!s);if(ms)noteTimer=setTimeout(()=>note(''),ms)}
-function hud(){}
 // two things to learn, one at a time, and only until each has been done once
 let hinted='';function hint(k){if(k===hinted)return;hinted=k;const e=$('#hint');if(k)e.textContent=k==='move'?(touch?'Drag to move':'Move with the mouse or the arrow keys'):(touch?'Draw through the lights':'Sweep through the lights');e.classList.toggle('on',!!k)}
 
@@ -96,6 +102,9 @@ const place=(f,x,h,o)=>{const K=U.uK.value,c=U.uCr.value;return o.set(K*(f.p[0]-
 const dirv=(f,r,u,t,o)=>o.set(f.R[0]*r+f.U[0]*u+f.T[0]*t,f.R[1]*r+f.U[1]*u+f.T[1]*t,f.R[2]*r+f.U[2]*u+f.T[2]*t);
 const leadAt=t=>{const L=song.leadEnv;if(!L)return .4;const x=clamp(t*30,0,L.length-1.01),i=Math.floor(x);return(L[i]+(L[i+1]-L[i])*(x-i))/99};
 const envAt=(k,t)=>{const e=song?.env;if(!e){const b=(t-song.t0)/song.beat,s=course.secT(t).kind,on=t>0&&!['intro','break','outro'].includes(s);return k==='bass'?(on?Math.exp(-((b%1)+1)%1*4):.15):(on?.7:.3)}const a=e[k];return a[clamp(Math.round((t+(song.envTrim||0))*60),0,a.length-1)]||0};
+// The first seconds: the ground is still the record. From the paws outward the grooves swell into hills and the grass comes up,
+// and the record itself rises ahead, the sun of the first bar
+let riseK=1;function dawn(t){const a=t-START-.12,F=U.uForm.value,B=song.t0;riseK=clamp((t-(START+.9))/(B+.35-(START+.9)),0,1);riseK=1-(1-riseK)**2.4;U.uRise.value=t<B+1?1:0;if(a>3.4){F.set(1e6,1,0,1);return}const f=Math.max(0,a),d=f*9+f**3*36;F.set(-9+d*1.3,8+d*.42,1,2.6*64)}
 function ripple(s,x,w){const r=U.uRip.value[rip++%4];r.set(s,x,0,w)}
 const rnd=(a,b)=>a+Math.random()*(b-a);
 
@@ -117,14 +126,17 @@ function frameRun(dt){
   const bar=Math.floor(bp/4);if(live&&bar!==lastBar){if(lastBar>=0){const nd=bar===sec.from&&(kind==='drop'||kind==='break'),ph4=(bar-sec.from)%4===0;if(nd||ph4)U.uDropW.value.set(4,(nd?(kind==='drop'?2.4:1.0):.32+.30*run.flowS)*soft)}lastBar=bar}U.uDropW.value.x+=dt*(260+U.uDropW.value.x*1.1);U.uDropW.value.y*=Math.exp(-dt*1.25);
   if(!sound.spectrum(SPEC)){for(let i=0;i<64;i++){const u=i/63,lo=Math.exp(-u*7)*(kE*230+bass*90),md=Math.exp(-(((u-.42)/.2)**2))*(leadAt(t)*170)*(.6+.4*Math.sin(i*1.7+t*6)),hi=smooth(.55,1,u)*(hE*120+sE*150)*(.5+.5*Math.sin(i*2.9+t*13));SPEC[i]=Math.min(255,Math.max(SPEC[i]*.86,lo+md+hi))}}U.tSpec.value.needsUpdate=true;
   {const c=song.chords,i=c?since(c,t):-1;if(i>=0)mood.harmony(tintOf(c[i][1]),1-Math.exp(-dt*3.2))}
-  if(sec!==secKind){secKind=sec;if(kind==='drop'){secN++;if(t>1){camS.fl=1;post.fin.uniforms.uFlash.value=1.1}}}mood.go(moodOf(kind,course.lands[song.sections.indexOf(sec)]),1-Math.exp(-dt*(kind==='drop'?2.6:.65)));
+  if(sec!==secKind){secKind=sec;if(kind==='drop'){secN++;if(t>1){camS.fl=1;post.fin.uniforms.uFlash.value=1.1}}}mood.go(moodOf(kind,course.lands[song.sections.indexOf(sec)]),t<.6?1-Math.exp(-dt*3.4*smooth(START+.5,-.2,t)):1-Math.exp(-dt*(kind==='drop'?2.6:.65)));
+  dawn(t);
   // the record hangs somewhere ahead and drifts as the land turns; at the very end we fly into it
-  {const a=course.frame(Math.min(s+700,course.N-3),FA);let hx=a.p[0]-f.p[0],hz=a.p[2]-f.p[2];if(s>course.N-420){hx=f.T[0];hz=f.T[2]}const az=Math.atan2(hx,-hz);if(sunA===null)sunA=az;let d=az-sunA;d=Math.atan2(Math.sin(d),Math.cos(d));sunA+=d*(1-Math.exp(-dt*.8));const el=.17+.05*run.flowS;U.uSun.value.set(Math.sin(sunA)*Math.cos(el),Math.sin(el),-Math.cos(sunA)*Math.cos(el));if(end>0){cam.getWorldDirection(tmp);U.uSun.value.lerp(tmp.addScaledVector(cam.up,.16),smooth(0,.75,end)).normalize();U.uDisc.value=lerp(U.uDisc.value,1.9,end**3.2)}}
+  {const a=course.frame(Math.min(s+700,course.N-3),FA);let hx=a.p[0]-f.p[0],hz=a.p[2]-f.p[2];if(s>course.N-420){hx=f.T[0];hz=f.T[2]}const az=Math.atan2(hx,-hz);if(sunA===null)sunA=az;let d=az-sunA;d=Math.atan2(Math.sin(d),Math.cos(d));sunA+=d*(1-Math.exp(-dt*.8));const el=.17+.05*run.flowS-.50*(1-riseK);U.uSun.value.set(Math.sin(sunA)*Math.cos(el),Math.sin(el),-Math.cos(sunA)*Math.cos(el));if(end>0){cam.getWorldDirection(tmp);U.uSun.value.lerp(tmp.addScaledVector(cam.up,.16),smooth(0,.75,end)).normalize();U.uDisc.value=lerp(U.uDisc.value,1.9,end**3.2)}}
   const center=dirv(f,run.x,hR+1.2,0,tmp2);{const bi=course.get4(course.bio,s,FB);U.uLeaf.value.setRGB(lerp(lerp(.10,.86,bi[0]),.84,bi[1]),lerp(lerp(.24,.50,bi[0]),.26,bi[1]),lerp(lerp(.04,.62,bi[0]),.03,bi[1]));U.uLeaf2.value.setRGB(lerp(lerp(.45,.98,bi[0]),.95,bi[1]),lerp(lerp(.55,.80,bi[0]),.62,bi[1]),lerp(lerp(.16,.86,bi[0]),.10,bi[1]))}
-  const strew=(n,q,up)=>{for(let i=0;i<n;i++){const a=rnd(0,6.28),r=rnd(.4,1)*q;fx.leaf(dirv(f,run.x+Math.cos(a)*.7,hR+rnd(.2,.8),rnd(-1,1),tmp),dirv(f,Math.cos(a)*r,rnd(.4,1)*up,Math.sin(a)*r*.6,tmp3),rnd(.7,1.3),rnd(.06,.12))}};
+  // the record in the sky fills with what you drank; a finished figure sends flowers running ahead
+  U.uRecF.value+=(run.w1/run.wAll-U.uRecF.value)*Math.min(1,dt*4);U.uRecH.value*=Math.exp(-dt*5);{const w=U.uBloom.value;w.y+=dt;if(w.y>1.6)w.z*=Math.exp(-dt*1.1)}
+  const strew=(n,q,up)=>{if(U.uForm.value.x<12)return;for(let i=0;i<n;i++){const a=rnd(0,6.28),r=rnd(.4,1)*q;fx.leaf(dirv(f,run.x+Math.cos(a)*.7,hR+rnd(.2,.8),rnd(-1,1),tmp),dirv(f,Math.cos(a)*r,rnd(.4,1)*up,Math.sin(a)*r*.6,tmp3),rnd(.7,1.3),rnd(.06,.12))}};
   for(const e of run.ev){
     if(e.type==='lift'){camS.push=.7;sound.play('pull',.22,rnd(1.0,1.15),0)}
-    else if(e.type==='catch'){const p=e.on?1:.75,n=e.n,at=dirv(f,n.x,base+n.y,0,tmp3).clone();fx.burst(at,(e.full?1.5:1)*(e.on?1.15:.8));if(run.y-run.fy<5)ripple(s,run.x,.4+.5*p);camS.kick=Math.max(camS.kick||0,e.full?1:.55);learn.draw++;if(touch)navigator.vibrate?.(e.full?22:9);sound.play('drop',(e.on?.30:.13),1+Math.min(12,n.j*1.6)*.03);
+    else if(e.type==='catch'){const p=e.on?1:.75,n=e.n,at=dirv(f,n.x,base+n.y,0,tmp3).clone();fx.burst(at,(e.full?1.5:1)*(e.on?1.15:.8));if(run.y-run.fy<5)ripple(s,run.x,.4+.5*p);camS.kick=Math.max(camS.kick||0,e.full?1:.55);learn.draw++;U.uRecH.value=Math.max(U.uRecH.value,e.full?1:.45);if(e.full)U.uBloom.value.set(s+4,0,1,0);if(touch)navigator.vibrate?.(e.full?22:9);sound.play('drop',(e.on?.30:.13),1+Math.min(12,n.j*1.6)*.03);
       // the player is part of the band: a stroke is an arpeggio, each orb the next note of the chord
       {const c=song.chords,i=c?since(c,t+.03):-1,N=i>=0&&c[i][2],j=n.f.got-1,pan=clamp(n.x/9,-.6,.6);if(N)sound.note(N[j%N.length]+12*(1+Math.min(2,Math.floor(j/N.length))),.36*p,pan);else sound.note(n.pitch>76?n.pitch:n.pitch+12,.24*p,pan)}
       const lx=clamp(run.lat,-40,40)*.35;for(let i=0;i<9;i++){const a=rnd(0,6.28),q=rnd(4,15);fx.spark(at,dirv(f,Math.cos(a)*q+lx,Math.sin(a)*q,rnd(-3,3),tmp),rnd(.25,.55),rnd(.10,.24))}}
@@ -189,7 +201,7 @@ function frameRun(dt){
   world.update(s);
   flame.update(dt,t+10,cam,rabbit,{back:dirv(f,0,0,-1,new V3()),up:new V3(...f.U),ctr:rabbit.u.uPath.value[4],liq,speed:v*K*.5,lat:clamp(run.lat/46,-1,1),power:(.84+.34*run.flowS+.26*kE)*(1-.25*run.dim),burst:Math.exp(-run.hitT*14)+.5*sE,clear:run.y-run.fy+(b.air?4:0)});flame.view.uniforms.gain.value=(.74+.24*run.flowS)*(1-.72*liq)*(1-.5*tb);
   const fu=post.fin.uniforms;fu.uBoost.value=(sp*.45*(.55+.55*run.flowS)*(1-.72*sg)*(1-.35*fa)*(1-.55*tb)+.45*pu)*cl;fu.uFlash.value=Math.max(fu.uFlash.value*Math.exp(-dt*3.2),kk*.05);fu.uSat.value=1.06-.3*Math.min(1,run.dim+hush);
-  const wh=t<-1.5?smooth(-1.5,-2.6,t):t>song.dur-.75?smooth(song.dur-.75,song.dur,t):0;fu.uFadeC.value.setRGB(.80,.90,1.);fu.uFade.value=wh;
+  const wh=t>song.dur-.75?smooth(song.dur-.75,song.dur,t):0;fu.uFadeC.value.setRGB(.80,.90,1.);fu.uFade.value=wh;
   {const a1=course.frame(s+60/K,FA);place(a1,0,b.air?hR*.6:course.ground(s+60/K,0)+course.gapAt(s+60/K)+2,tmp).project(cam);fu.uC.value.x+=(clamp(tmp.x*.5+.5,.3,.7)-fu.uC.value.x)*Math.min(1,dt*6);fu.uC.value.y+=(clamp(tmp.y*.5+.5,.35,.72)-fu.uC.value.y)*Math.min(1,dt*6);const p=tmp.copy(rabbit.pos).addScaledVector(cam.up,.5);const dz=Math.max(2,-tmp2.copy(p).applyMatrix4(cam.matrixWorldInverse).z);p.project(cam);fu.uM.value.set(p.x*.5+.5,p.y*.5+.5);fu.uMR.value=2.3/(2*dz*Math.tan(cam.fov*Math.PI/360));
    const q=tmp.copy(cam.position).addScaledVector(U.uSun.value,1000);tmp2.copy(q).applyMatrix4(cam.matrixWorldInverse);q.project(cam);const vis=tmp2.z<0?smooth(1.7,.8,Math.max(Math.abs(q.x),Math.abs(q.y))):0;fu.uSunP.value.set(clamp(q.x*.5+.5,-.3,1.3),clamp(q.y*.5+.5,-.3,1.3));fu.uRay.value+=(vis*(.75+.35*U.uBeat.value+.4*run.flowS)*(1-.5*sg)-fu.uRay.value)*Math.min(1,dt*5)}
   hint(auto?'':t>-.4&&t<9&&learn.drag<3&&!run.stage?'move':t>1&&t<40&&learn.draw<4&&run.stage?'draw':'');if(t>=song.dur+.05)finish()}
@@ -221,22 +233,47 @@ function lights(t,s,f,v,base,dt){const P=new V3(),D=new V3(),Q=new V3(),lit=U.uO
 // the height of the run at each moment (the same for everyone: every leap is written into the land)
 function nominal(t){if(!course.nom){const n=Math.ceil((song.dur+5)*60),a=new Float32Array(n),b=new Body(course);for(let k=0;k<n*2;k++){b.step(-1+k/120,1/120,0);if(k%2===0)a[k/2]=b.h}course.nom=a}const x=clamp((t+1)*60,0,course.nom.length-1.01),i=Math.floor(x);return lerp(course.nom[i],course.nom[i+1],x-i)}
 
-function frameRoom(dt){T+=dt;shot+=dt;const go=mode==='fall'?clamp(tr/1.55,0,1):0;if(mode==='fall')tr+=dt;const L=room.update(shot,dt,go,cam,W/H);cam.matrixWorldInverse.copy(cam.matrixWorld).invert();ph+=dt*lerp(1.75,2.6,go);const li=mode==='fall'?smooth(0,.75,tr):0;
-  Object.assign(st,{R:L.R,U:L.U,T:L.T,x:0,h:0,off:L.P,ph,rate:1.75,speed:lerp(13,34,go),vh:0,air:false,airT:0,lat:0,liq:0,t:shot,lope:1-go,slope:0,spin:0});st.landT+=dt;rabbit.u.uLight.value=li;rabbit.u.uGain.value=1;rabbit.u.uLamp.value.copy(room.u.uLamp.value).sub(L.P).normalize();U.uTime.value=shot;U.uFlow.value=.3;rabbit.update(dt,st);
-    const fu=post.fin.uniforms;fu.uBoost.value=go*1.2;fu.uFlash.value=go*go;fu.uSat.value=1.06;fu.uRay.value=0;fu.uMR.value=.01;fu.uFadeC.value.setRGB(.80,.90,1.);fu.uFade.value=mode==='fall'?smooth(1.05,1.55,tr):Math.max(0,1-shot/1.2)*0;fu.uC.value.set(.5,.45);if(mode==='fall'&&tr>=1.55)start();return false}
+// ---- the room, before and after: everything in it follows from one state (intro.js)
+let cut={n:0},resT=0;
+const coat={n:0,s:0};
+function frameRoom(dt){shot+=dt;if(!MANUAL&&rabbit.fur.visible&&rabbit.root.visible){coat.s+=dt;if(++coat.n>=24){const c=rabbit.fur.geometry.instanceCount;if(coat.s/coat.n>.021&&c>4)rabbit.shells(c>8?8:c>5?5:4);coat.n=coat.s=0}}else coat.n=coat.s=0;T+=dt;const q0=por();let S;
+  if(mode==='cut'){const t0=tr;tr+=dt;S=script(tr,shot,q0,cut.end,cut.f0,cut.b0);cues(t0,tr);if(tr>=AT.end){start();return false}}
+  else{const want=mode==='busy'?.10+.45*(cut.load||0):mode==='done'?resT:0;cut.fill=(cut.fill||0)+(want-(cut.fill||0))*(1-Math.exp(-dt*(mode==='done'?1.6:3)));cut.busy=(cut.busy||0)+((mode==='busy'?1:0)-(cut.busy||0))*(1-Math.exp(-dt*2));S=still(shot,{fill:cut.fill,busy:cut.busy,done:mode==='done',q:q0,lit:0})}
+  const b=S.rab,c=S.cam,fu=post.fin.uniforms;U.uTime.value=shot;U.uFlow.value=.45;U.uNight.value=1;U.uBeat.value=0;
+  cam.fov=c.f;cam.near=.1;cam.far=600;cam.position.copy(c.p);if(c.shake)cam.position.y+=c.shake*(calm?.3:1);cam.up.copy(c.up||tmp.set(0,1,0));cam.lookAt(c.l);cam.updateProjectionMatrix();cam.updateMatrixWorld();cam.matrixWorldInverse.copy(cam.matrixWorld).invert();
+  rabbit.root.visible=!!b;const fl=S.fl>0;
+  if(b){const sn=Math.sin(b.yaw),cs=Math.cos(b.yaw);const TT=[sn,0,-cs],RT=[cs,0,sn];Object.assign(st,{R:RT,U:[0,1,0],T:TT,x:0,h:0,off:b.P,ph:b.ph,rate:b.rate||1,speed:b.speed,vh:b.vh,air:b.air,airT:b.airT,landT:b.landT,landK:b.landK,lat:0,liq:0,t:shot,lope:b.lope,slope:0,spin:0,bank:0,lunge:0,pose:b.pose,poseW:b.poseW});
+    const ru=rabbit.u;ru.uLight.value=S.light;ru.uGain.value=1+.8*Math.exp(-S.ring*3);ru.uLamp.value.copy(room.u.uLamp.value).sub(b.P).normalize();ru.uLampI.value=(.25+.85*S.lamp)*(S.dim??1)*S.wood;ru.uCool.value.copy(S.rec.c).sub(b.P).addScaledVector(cam.up,-.6).normalize();ru.uCoolI.value=S.cool*(S.dim??1)*1.15/(1+Math.max(0,b.P.distanceTo(S.rec.c)-9)*.12);ru.uComb.value.set(-TT[0]*.9,-.55,-TT[2]*.9);
+    rabbit.update(dt,st);U.uRab.value.copy(rabbit.pos)}
+  room.update(dt,shot,S,renderer,rabbit);
+  if(fl)flame.update(dt,shot,cam,rabbit,{back:new V3(0,0,1),up:new V3(0,1,0),ctr:rabbit.pos,liq:0,speed:st.speed*.9,lat:0,power:(.9+1.2*Math.exp(-S.ring*3))*S.fl,burst:Math.exp(-S.ring*9)*1.4,clear:0});flame.view.uniforms.gain.value=.8*S.fl;
+  fu.uBoost.value=(S.rec.k>1?smooth(1,30,S.rec.k)*.9:0)*(calm?.3:1);fu.uFlash.value=Math.exp(-S.ring*5)*.5*soft;fu.uSat.value=1.04;fu.uRay.value=0;fu.uMR.value=.12;fu.uM.value.set(.5,.35);fu.uC.value.set(.5,.5);fu.uBars.value=S.bars>.001?S.bars:-.1;
+  if(mode==='done'){fu.uFadeC.value.setRGB(.80,.90,1.);fu.uFade.value=smooth(1.1,.05,shot-(cut.t0||0))}else{fu.uFadeC.value.setRGB(0,0,0);fu.uFade.value=mode==='title'||mode==='busy'?smooth(1.4,.1,shot-(cut.t0||0)):0}
+  return fl}
+// the sounds of the scene, each at its moment
+const CUES=[[0,()=>{sound.play('swell',.55)}],[AT.enter+.12,()=>paws(9)],[AT.stop-.16,()=>sound.play('land',.10,1.9)],[4.0,()=>chime(0,.16)],[4.95,()=>sound.play('land',.09,2.1)],[5.5,()=>chime(1,.18)],[6.0,()=>chime(2,.20)],[AT.tilt,()=>sound.play('leap',.34,.42)],[AT.leap,()=>{sound.play('leap',.34,.95);sound.play('land',.12,1.6)}],[AT.land,()=>{sound.play('land',.55,.85);sound.play('drop',.30,.8);chime(0,.34);chime(2,.26);chime(3,.22);touch&&navigator.vibrate?.(20)}],[AT.grow+.1,()=>sound.play('rise',.60)]];
+const chime=(i,g)=>{const c=song.chords,N=c?.[0]?.[2];if(N)sound.note(N[i%N.length]+12*(1+Math.floor(i/N.length)),g,(i-1)*.2);else sound.play('pearl',g*2,1)};
+let steps=[];const paws=n=>{steps=[];for(let i=0;i<n;i++){const u=(i+.5)/n;steps.push([AT.enter+(AT.stop-AT.enter)*(1-Math.pow(1-u,.62)),.035+.10*u])}};
+function cues(a,b){for(const[t,f]of CUES)if(t>=a&&t<b)f();for(const p of steps)if(p[0]>=a&&p[0]<b)sound.play('land',p[1],rnd(1.7,2.2),.3*(1-p[1]*7))}
+// where the camera of the run will stand at its first moment, seen from the rabbit
+function probe(){sound.t=START;frameRun(1/60);const f=course.frame(course.s(START),F0),d=tmp.copy(cam.position).sub(place(f,run.x,run.H,tmp2)),e=v=>new V3(v.x*f.R[0]+v.y*f.R[1]+v.z*f.R[2],v.x*f.U[0]+v.y*f.U[1]+v.z*f.U[2],-(v.x*f.T[0]+v.y*f.T[1]+v.z*f.T[2]));const p=e(d.clone()),dir=e(cam.getWorldDirection(new V3())),up=e(cam.up.clone().normalize());cut.end={r:p.x,u:p.y,b:p.z,dir,up,f:cam.fov};fresh()}
 
 let ready=false;
-function frame(dt){if(!ready)return;dt=clamp(dt,0,.1);let fl=true;if(['title','busy','load','fall'].includes(mode)){fl=frameRoom(dt);if(mode==='run'){return}}else if(mode==='run'){frameRun(dt);if(mode!=='run')return}else return;
-  if(window.__skip)return;const r=renderer,inRoom=mode!=='run';r.setRenderTarget(post.main);r.setClearColor(0,1);r.clear();const sc=inRoom?room.scene:scene;if(rabbit.root.parent!==sc)sc.add(rabbit.root);r.render(sc,cam);flame.mesh.visible=fl;if(fl)r.render(over,cam);post.fin.uniforms.uT.value=(T*61)%97;post.render(null)}
+function frame(dt){if(!ready)return;dt=clamp(dt,0,.1);let fl=true;if(['title','busy','load','cut','done'].includes(mode)){fl=frameRoom(dt);if(mode==='run')return}else if(mode==='run'){frameRun(dt);if(mode!=='run')return}else return;
+  if(window.__skip)return;const r=renderer,inRoom=mode!=='run'&&mode!=='pause';r.setRenderTarget(post.main);r.setClearColor(0,1);r.clear();const sc=inRoom?room.scene:scene;if(rabbit.root.parent!==sc)sc.add(rabbit.root);r.render(sc,cam);flame.mesh.visible=fl;if(fl)r.render(over,cam);post.fin.uniforms.uT.value=(T*61)%97;post.render(null)}
 
 // ---------- go
-async function boot(){size();let done=0;const step=p=>{done+=p;$('#bar').style.transform=`scaleX(${Math.min(1,done)})`};const I=async(n,o)=>{const t=tex(await loadImage(BASE+n),o);step(.07);return t};
-  const[ld,gs,ta,tb_,nh,ao,cr,ca,s]=await Promise.all([loadImage(BASE+'land.png').then(i=>(step(.08),landTex(i))),I('grass.jpg',{wrap:1,an:touch?4:8}),I('trees_rgb.jpg'),I('trees_a.jpg'),I('ground_nh.jpg',{wrap:1,an:touch?4:8}),I('ground_ao.jpg',{wrap:1,an:4}),I('clouds_rgb.jpg'),I('clouds_a.jpg'),loadFirst().then(x=>(step(.1),x)),rabbit.load(BASE).then(()=>step(.42))]);U.tT.value=ld;U.tGrs.value=gs;U.tTree.value=ta;U.tTreeA.value=tb_;U.tG.value=nh;U.tAO.value=ao;U.tCloud.value=cr;U.tCloudA.value=ca;setSong(s);
+async function boot(){size();const F=document.fonts?.load?.('400 40px Josefin').catch(()=>{});let done=0;const step=p=>{done+=p;$('#bar').style.transform=`scaleX(${Math.min(1,done)})`};const I=async(n,o)=>{const t=tex(await loadImage(BASE+n),o);step(.07);return t};
+  const[ld,gs,ta,tb_,nh,ao,cr,ca,s]=await Promise.all([loadImage(BASE+'land.png').then(i=>(step(.08),landTex(i))),I('grass.jpg',{wrap:1,an:touch?4:8}),I('trees_rgb.jpg'),I('trees_a.jpg'),I('ground_nh.jpg',{wrap:1,an:touch?4:8}),I('ground_ao.jpg',{wrap:1,an:4}),I('clouds_rgb.jpg'),I('clouds_a.jpg'),loadFirst().then(x=>(step(.1),x)),rabbit.load(BASE).then(()=>step(.42))]);U.tT.value=ld;U.tGrs.value=gs;U.tTree.value=ta;U.tTreeA.value=tb_;U.tG.value=nh;U.tAO.value=ao;U.tCloud.value=cr;U.tCloudA.value=ca;await F;setSong(s);
   room.scene.add(rabbit.root);flame.size(touch?128:176,touch?416:576);flame.iters=touch?10:14;ready=true;ui('title');$('#load').remove();window.__ready=true;
   // compile the world's shaders while the title is on screen, so the first second of the run is smooth
-  if(!MANUAL)setTimeout(()=>{try{if(mode==='title'&&renderer.compileAsync){U.uK.value=1;renderer.compileAsync(scene,cam).catch(()=>{})}}catch(e){}},600)}
+  if(touch)rabbit.shells(9);
+  if(!MANUAL)setTimeout(()=>{try{if(renderer.compileAsync)renderer.compileAsync(room.scene,cam).then(()=>renderer.compileAsync(scene,cam)).then(()=>setTimeout(warm,60)).catch(()=>{})}catch(e){}},500)}
+// everything the run needs goes to the graphics card once, unseen, so that the moment the record becomes the world does not stutter
+function warm(){if(mode!=='title')return;const c=cam.clone();c.position.set(0,3,8);c.lookAt(0,0,-20);c.updateMatrixWorld();c.matrixWorldInverse.copy(c.matrixWorld).invert();U.uK.value=1;const F=U.uForm.value,x=F.x,z=F.z;U.uSr.value=40;U.uCr.value.set(...course.frame(40,F0).p);world.update(40);for(const p of fx.pipes)p.m.visible=true;for(const v of[[60,1],[1e6,0]]){F.x=v[0];F.z=v[1];renderer.setRenderTarget(room.sh);renderer.render(scene,c)}F.x=x;F.z=z;for(const p of fx.pipes)p.m.visible=false;
+  rabbit.root.visible=true;flame.update(1/60,0,c,rabbit,{back:new V3(0,0,1),up:new V3(0,1,0),ctr:rabbit.pos,liq:0,speed:10,lat:0,power:1,burst:0,clear:0});flame.reset();rabbit.root.visible=false}
 boot().catch(e=>{console.error(e);const l=$('#load');if(l)l.innerHTML='<p>Something did not load. Refresh the page to try again.</p>'});
 if(!MANUAL)renderer.setAnimationLoop(now=>{const ms=now-last;last=now;pads();if(mode==='run')quality(ms);try{frame(ms/1000)}catch(e){if(!frame.said){frame.said=1;console.error(e)}}});
-window.__vr={frame,play,start,begin,get run(){return run},get T(){return T},get mode(){return mode},get course(){return course},get camS(){return camS},get song(){return song},sound,flame,cam,ui,take,ownSong,setSong,get ptr(){return ptr},set ptr(v){ptr=v},finish,store,U,world,post,rabbit,pause,resume,calm};
+window.__vr={frame,play,start,skip,get tr(){return tr},room,begin,get run(){return run},get T(){return T},get mode(){return mode},get course(){return course},get camS(){return camS},get song(){return song},sound,flame,cam,ui,take,ownSong,setSong,get ptr(){return ptr},set ptr(v){ptr=v},finish,store,U,world,post,rabbit,pause,resume,calm};
 // a page inside Claude may refresh itself with a newer version: keep the run where it was
 try{window.claude?.hot?.snapshot?.(()=>({}))}catch(e){}
