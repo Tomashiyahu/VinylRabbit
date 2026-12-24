@@ -237,7 +237,8 @@ export class World{
       c=aerial(c,vP-cameraPosition,.0021)*(1.-uDim*.45);gl_FragColor=vec4(c*al,al);}`)}
 
   farMesh(){this.far=this.itemMesh(0,-5,/*glsl*/`uniform sampler2D tSpec;varying vec2 vU,vQ;varying float vD,vY,vId;varying vec3 vP;
-    void main(){int i=uEnd-gl_InstanceID;vec4 a=it(tIA,i),b=it(tIB,i);vec3 c=uK*(a.xyz-uCr);vec3 f=c-cameraPosition;vec3 r=normalize(cross(vec3(f.x,0.,f.z),vec3(0,1,0)));vec2 sz=vec2(a.w,a.w*(b.x>1.5?.5:1.))*uK;{float eq=textureLod(tSpec,vec2(.03+.72*fract(a.x*.0713+a.z*.0371+b.y),.5),0.).r;sz.y*=1.+(b.x>1.5?.55:.34)*eq*eq*uLevel;}
+    void main(){int i=uEnd-gl_InstanceID;vec4 a=it(tIA,i),b=it(tIB,i);vec3 c=uK*(a.xyz-uCr);vec3 f=c-cameraPosition;vec3 r=normalize(cross(vec3(f.x,0.,f.z),vec3(0,1,0)));vec2 sz=vec2(a.w,a.w*(b.x>1.5?.5:1.))*uK;{float eq=textureLod(tSpec,vec2(.03+.72*fract(a.x*.0713+a.z*.0371+b.y),.5),0.).r;sz.y*=1.+(b.x>1.5?.55:.34)*eq*eq*uLevel;float j=0.;for(int n=0;n<3;n++){float u=(uKicks[n].x-length(f)/6000.)/.46;if(u>0.&&u<1.6)j+=sin(5.6*u)*exp(-2.3*u)*uKicks[n].y;}j=clamp(j,-.7,.9)*uLevel;sz*=vec2(1.-.07*j,1.+.24*j);}   // every kick throws the great clouds up, and they settle like jelly
+
       vec3 p=c+r*position.x*sz.x+vec3(0,1,0)*(position.y*.5+.5)*2.*sz.y;vU=atlasUV(b.x,position.xy,b.y>.5?1.:-1.);vP=p;vD=length(f);vY=position.y*.5+.5;vQ=position.xy;vId=fract(a.x*.0713+a.z*.0371+b.y);gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,/*glsl*/`
     uniform sampler2D tCloud,tCloudA;varying vec2 vU,vQ;varying float vD,vY,vId;varying vec3 vP;uniform float uBass,uBuild;
     void main(){float al=texture2D(tCloudA,vU).r*smoothstep(0.,.16,vY);al*=smoothstep(3000.,2400.,vD)*smoothstep(90.,190.,vD);if(al<.004)discard;vec3 t=pow(texture2D(tCloud,vU).rgb,vec3(1.3));vec3 rd=normalize(vP-cameraPosition);float mu=max(dot(rd,uSun),0.);float fs=pow(mu,4.);
@@ -254,9 +255,9 @@ export class World{
     const tree=(s,x,sz)=>{const b=c.get4(c.bio,s,bi),W=c.get4(c.shape,s,a)[1];if(a[2]<.75||c.standAt(s)>.12||inGap(s,12)||Math.abs(x)<W*.98+sz*.10||s<14||s>c.N-60)return;const w=r()<b[0]?1:r()<b[1]?2:0;E.push({s,a:[s,x,-.12*sz,sz],b:[Math.floor(r()*4),r(),r(),w],x,sz,w})};
     const street=[];for(const m of c.plan.keys)if(m.type==='wall'&&m.v[1]>1.5)street.push([c.s(m.t),c.s(m.t+3.6*c.song.beat)]);
     // the measure of the song stands beside the way: a small cloud on either side for every beat, a pair of trees where a bar begins
-    {const B=c.song.beat;for(let q=0;c.song.t0+q*B<c.end0-.2;q++){const t=c.song.t0+q*B,s=c.s(t),one=q%4===0,f=c.flightAt(t);c.get4(c.shape,s,a);const W=a[1],up=c.standAt(s)>.12;for(const sd of[-1,1]){const z=(one?4.4:2.7)+r()*1.2;
-        if(f&&inGap(s))P.push({s,a:[s,sd*(12+r()*4),c.base(t)+c.gapAt(s)-1.5-r()*3,z+1.2],b:[pf(),r(),.25,0]});
-        else if(!inGap(s)&&!up)P.push({s,a:[s,sd*(a[2]<.75?11.5:W*.92+1.8+r()*1.4),a[2]<.75?.8:.5+z*.10,z],b:[pf(),r(),.1,0]});
+    {const B=c.song.beat;for(let q=0;c.song.t0+q*B<c.end0-.2;q+=.5){const t=c.song.t0+q*B,s=c.s(t),one=q%4===0,f=c.flightAt(t);c.get4(c.shape,s,a);const W=a[1],up=c.standAt(s)>.12;for(const sd of[-1,1]){const z=(one?7.6:q%1?3.6:5.4)+r()*1.6;if(f&&q%1)continue;
+        if(f&&inGap(s))P.push({s,a:[s,sd*(12+r()*4),c.base(t)+c.gapAt(s)-1.5-r()*3,z*.72],b:[pf(),r(),.25,0]});
+        else if(!inGap(s)&&!up){P.push({s,a:[s,sd*(a[2]<.75?11.5+z*.3:W*.90+.6+z*.42+r()*1.2),z*.30,z],b:[pf(),r(),.1,0]});if(!(q%1)&&a[2]>.75){const y=7+r()*8;P.push({s:s+3,a:[s+3,sd*(W*1.05+13+r()*30),y*.30,y],b:[pf(),r(),.2,0]})}}
         if(one&&!inGap(s,14)&&!up)tree(s+1.5,sd*(W*1.03+z*.6+3.4),10+r()*4)}}}
     for(let s=20;s<c.N-60;s+=4.2){const b=c.get4(c.bio,s,bi),dens=.10+.55*b[0]+.46*b[1],W=c.get4(c.shape,s,a)[1];const st=street.some(q=>s>q[0]&&s<q[1]);
       if(st&&b[0]+b[1]>.4){for(const sd of[-1,1])if(r()<.80)tree(s+r()*3,sd*(W*(1.02+r()*.22)),11+r()*5)}

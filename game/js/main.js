@@ -85,7 +85,9 @@ canvas.addEventListener('pointermove',e=>{if(mode!=='run'||auto)return;if(e.poin
   const d=drag;if(!d||d.id!==e.pointerId)return;const L=e.getCoalescedEvents?.()||[],k=mpp()*lerp(1.5,1.8,por());for(const q of L.length?L:[e])flick(d,q,k)});
 // a slide and a flick are told apart by speed and direction: a flick covers some 5% of the screen's height within a tenth of a second, mostly upright
 function flick(d,q,k){const dx=q.clientX-d.x,dy=q.clientY-d.y,t=q.timeStamp;d.x=q.clientX;d.y=q.clientY;d.Q.push([t,d.x,d.y]);while(d.Q.length>2&&t-d.Q[0][0]>105)d.Q.shift();const a=d.Q[0],vy=d.y-a[2],vx=d.x-a[1],h=Math.min(W,H),need=Math.max(20,h*.052);
-  if(t-d.ft>210&&Math.abs(vy)>need&&Math.abs(vy)>Math.abs(vx)*1.15){d.eat=t;d.Q=[[t,d.x,d.y]];
+  // when the drums are about to call for it, a slanted flick counts too: nobody lifts a thumb perfectly upright in the middle of a slide
+  const due=(vy<0?run.Q.some(q=>q.k==='up'&&!q.st&&Math.abs(q.t-T)<.32)||run.X_.some(q=>q.full&&!q.st&&q.t-T<.4&&q.t-T>-.2):run.Q.some(q=>q.k==='down'&&!q.st&&Math.abs(q.t-T)<.32));
+  if(t-d.ft>210&&Math.abs(vy)>need*(due?.8:1)&&Math.abs(vy)>Math.abs(vx)*(due?.42:1.15)){d.eat=t;d.Q=[[t,d.x,d.y]];
     // a finger that comes back down after a leap means nothing by it, unless a slam is due
     if(vy<0){d.ft=t;d.up=t;hop()}else if(t-(d.up||-9e9)>450||run.Q.some(q=>q.k==='down'&&!q.st&&Math.abs(q.t-T)<.3)){d.ft=t;dive()}}
   run.move(dx*k,t-(d.eat||0)<190?0:-dy*k,T)}
@@ -139,7 +141,7 @@ function frameRun(dt){
   const s=course.s(t),f=course.frame(s,F0),B=song.beat,v=course.v(t),K=run.K,hR=run.H,liq=run.liq,fin=course.flights[course.flights.length-1],end=smooth(fin.t+.2,song.dur-.1,t),q0=por(),base=run.base,air=run.f,wl=course.standAt(s);U.uK.value=K;U.uSr.value=s;U.uCr.value.set(...f.p);U.uWorld.value.set(...f.p);U.uTime.value=t+10;
   const bass=envAt('bass',t),bp=(t-song.t0)/B,beatN=Math.floor(bp),bf=bp-beatN,live=t>song.t0-.05&&bp<song.bars*4&&!rw,E=song.events,sec=course.secT(t),kind=sec.kind.replace(/\d/,''),tS=song.t0+sec.from*4*B,tE=song.t0+sec.to*4*B,bq=shapeOf(song).at(t);
   // each instrument has its own hold on the world
-  let kE=0,sE=0,hE=0;{const k=since(E.kick,t);for(let i=0;i<3;i++){const q=E.kick[k-i];U.uKicks.value[i].set(q?t-q[0]:9,q?q[1]*(.55+.65*run.flowS)*soft:0)}if(k>=0)kE=E.kick[k][1]*Math.exp(-(t-E.kick[k][0])*8);const n=since(E.snare,t);if(n>=0){sE=E.snare[n][1]*Math.exp(-(t-E.snare[n][0])*8.5);U.uSnareN.value=n%997}const h=since(E.hat,t);if(h>=0)hE=E.hat[h][1]*Math.exp(-(t-E.hat[h][0])*17)}
+  let kE=0,sE=0,hE=0;{const k=since(E.kick,t);for(let i=0;i<3;i++){const q=E.kick[k-i];U.uKicks.value[i].set(q?t-q[0]:9,q?Math.min(1.15,q[1]*1.5)*(.62+.55*run.flowS)*soft:0)}if(k>=0)kE=E.kick[k][1]*Math.exp(-(t-E.kick[k][0])*8);const n=since(E.snare,t);if(n>=0){sE=E.snare[n][1]*Math.exp(-(t-E.snare[n][0])*8.5);U.uSnareN.value=n%997}const h=since(E.hat,t);if(h>=0)hE=E.hat[h][1]*Math.exp(-(t-E.hat[h][0])*17)}
   if(rw)kE=sE=hE=0;const level_=lerp(.5,1.2,bq.e);U.uLevel.value+=(level_*(.6+.5*run.flowS)-U.uLevel.value)*Math.min(1,dt*3);U.uSnare.value=sE*(.40+.60*run.flowS)*level_*soft;U.uHat.value+=(hE*(.4+.7*run.flowS)-U.uHat.value)*Math.min(1,dt*45);
   U.uBass.value+=(bass-U.uBass.value)*Math.min(1,dt*(bass>U.uBass.value?40:9));U.uBeat.value=Math.max(kE,live?Math.exp(-bf*4.5)*.35:0);U.uFlow.value=run.flowS;U.uSpeed.value=clamp((v*K-34)/70,0,1.15);U.uSpin.value-=rw&&rw.back?-dt*22:dt*3.49;
   // a build holds its breath; the strike lets the light out over everything
