@@ -1,34 +1,44 @@
 // The course: a roller coaster of cloud drawn by the song. Everything is measured along a rail:
 // s = metres along it, x = metres to the right, h = metres above it.
 import{lerp,clamp,smooth,rng}from'./song.js';
-export const DS=1,TW=1024,G=27,LANES=[-12,-4,4,12];
-const SPEED={intro:23,verse:29,build:32,drop:41,drop2:45,break:27,outro:24};
+export const DS=1,TW=1024,G=34,LANES=[-12,-4,4,12];
+const SPEED={intro:46,verse:60,build:66,drop:88,drop2:96,break:54,outro:72};
 
-// what happens where: decided per phrase from the kind of section
-export function planMoves(song,calm=false){
-  const B=song.beat,bar=4*B,T=(b,q=0)=>song.t0+b*bar+q*B,M=[],r=rng(11);let side=1;
-  const kick=(b,q,air,h,o={})=>M.push({type:'kick',t:T(b,q),air,h,...o});
-  const turn=(b,n,a)=>M.push({type:'turn',t:T(b),e:T(b+n),a:a*side});
-  const pitch=(b,a,q=0)=>M.push({type:'pitch',t:T(b,q),a});
-  const pipe=(b,d)=>M.push({type:'pipe',t:T(b),d});
+// what happens where. One long run down the sky: rollers, canyons, knife ridges, and leaps over nothing.
+export function planMoves(song){
+  const B=song.beat,bar=4*B,T=(b,q=0)=>song.t0+b*bar+q*B,M=[],r=rng(11);let side=1,n4=0;
+  // how high a flight of a given length goes (metres) — long ones hang
+  const apex=a=>4.0*Math.pow(a*B,1.32);
+  const kick=(b,q,air,o={})=>M.push({type:'kick',t:T(b,q),air,h:o.h??clamp(1.5+air*B*2.1,1.8,7.5),apex:(o.k||1)*apex(air),...o});
+  const turn=(b,q,n,a)=>M.push({type:'turn',t:T(b,q),e:T(b,q+n),a:a*side});
+  const set=(type,b,q,v)=>M.push({type,t:T(b,q),v});
+  const S={
+    // rollers: hop, hop, and a longer one, straight down the hill
+    rush(b,f){set('wall',b,0,[15,.85]);set('pipe',b,0,3.2);set('pitch',b,0,-9*f);kick(b,0,1);kick(b,2,1.5);side=-side;turn(b,0,4,14)},
+    hop(b,f){set('wall',b,0,[14,1.1]);set('pipe',b,0,3.6);set('pitch',b,0,-7*f);kick(b,0,2);set('pitch',b,.6,-19*f);set('pitch',b,2.2,-6*f);side=-side;turn(b,1,3,22)},
+    // a canyon of cloud: tall walls close by, one hard swing each way, arches on the beat
+    canyon(b,f){set('wall',b,0,[11.5,1.75]);set('pipe',b,0,6.4);set('pitch',b,0,-12*f);side=-side;turn(b,0,2,44);side=-side;turn(b,2,2,40);M.push({type:'arch',t:T(b,1)},{type:'arch',t:T(b,2)},{type:'arch',t:T(b,3)});kick(b,2.25,1.25)},
+    // the land ends. The other side is far below
+    leap(b,f,air=3){set('wall',b,0,[16,.9]);set('pipe',b,0,2.6);set('pitch',b,-1,-2);kick(b,0,air,{gap:true});set('pitch',b,.4,-27*f);set('pitch',b,air-.8,-9*f);side=-side;turn(b,.5,air,26)},
+    // a road along the top of a ridge, with nothing on either side
+    ridge(b,f){set('wall',b,0,[14,.8]);set('pipe',b,0,.8);set('ridge',b,0,.20);set('ridge',b,4,1);set('pitch',b,0,-6*f);side=-side;turn(b,0,4,34);kick(b,1,1);kick(b,2.5,1)}};
+  const phrase={rush:['rush','hop','canyon','leap'],high:['canyon','leap','ridge','hop'],wild:['hop','canyon','rush','leap']};
   let drops=0;
-  song.sections.forEach((s,si)=>{const n=s.to-s.from,a=s.from,prev=song.sections[si-1]?.kind,next=song.sections[si+1]?.kind;let k=s.kind;if(k==='drop2')k='drop';
-    if(k==='intro'){pitch(a,-3);pipe(a,2.2);if(n>=4){turn(a+1,3,16);pitch(a+2,-7);pitch(a+Math.floor(n/2)+1,2)}if(n>=8)kick(a+6,0,2,2.4)}
-    else if(k==='verse'){pipe(a,3.4);for(let p=0;p<n;p+=4){const m=Math.min(4,n-p);pitch(a+p,p%8?-6:-3);if(m>=4){pitch(a+p+2,p%8?3:-8);side=-side;turn(a+p,3,38+r()*14);kick(a+p+3,0,2,3.2);kick(a+p+1,0,p%8===4?2:1,p%8===4?2.8:1.8)}}}
-    else if(k==='build'){pipe(a,2.6);for(let b=0;b<n;b++){const u=b/Math.max(1,n-1);pitch(a+b,lerp(3,17,u));if(b<n-2)kick(a+b,b%2?0:2,1,1.7+u)}if(n>=8){side=-side;turn(a+2,4,30)}pitch(a+n-1,19);if(next==='drop'||next==='drop2')M.push({type:'crest',t:T(a+n)})}
-    else if(k==='drop'){drops++;const fromBuild=prev==='build';
-      if(fromBuild||drops===1){kick(a,0,4,6.4,{big:true});pitch(a,-24,0.6);pitch(a+1,-31);pitch(a+2,-4,2)}else{pitch(a,-8);kick(a,0,2,3.6)}
-      pipe(a+1,5.2);
-      for(let p=4;p<n;p+=4){const m=Math.min(4,n-p);pipe(a+p,p%8===4?5.6:4.2);
-        if(p===8&&n>=12&&!calm&&song.beat*8*42>120){M.push({type:'loop',t:T(a+p),e:T(a+p+2)});pitch(a+p,0);pitch(a+p+2,-9,1);if(m>=4)kick(a+p+3,0,2,3.6)}
-        else{side=-side;pitch(a+p,p%8?-13:-6);pitch(a+p+2,p%8?4:-10);if(m>=4)turn(a+p,3,62+r()*20);kick(a+p,0,2,3.4);if(m>=4){kick(a+p+1,2,1,2.0);kick(a+p+3,0,3,5.0)}}}
-      if(fromBuild||drops===1)if(n>=4)kick(a+2,0,2,3.6)}
-    else if(k==='break'){pipe(a,2.4);pitch(a,-3);for(let p=0;p<n;p+=4){const m=Math.min(4,n-p);side=-side;if(m>=3)turn(a+p,m,30);pitch(a+p+1,p%8?-5:4);if(m>=4)kick(a+p+2,0,4,4.6)}}
-    else{pipe(a,3);pitch(a,6);pitch(a+Math.max(1,n-2),11)}
+  song.sections.forEach((s,si)=>{const n=s.to-s.from,a=s.from,next=song.sections[si+1]?.kind;let k=s.kind==='drop2'?'drop':s.kind;
+    const play=(seq,f)=>{for(let i=0;i<n;i++)if(!M.some(m=>m.hold&&T(a+i)<m.hold))S[seq[i%seq.length]](a+i,f)};
+    if(k==='intro'){for(let i=0;i<n;i++)i%2?S.hop(a+i,.9):S.rush(a+i,.8)}
+    else if(k==='verse')play(phrase[n4++%2?'high':'rush'],1);
+    else if(k==='build'){for(let i=0;i<n;i++){set('wall',a+i,0,[14,1]);set('pipe',a+i,0,2.4);set('pitch',a+i,0,lerp(-4,9,i/Math.max(1,n-1)));if(i<n-1){kick(a+i,0,1);kick(a+i,2,1)}}if(n>=3)set('ridge',a+n-1,0,.24);if(n>=3)set('ridge',a+n,0,1)}
+    else if(k==='drop'){drops++;const big=song.sections[si-1]?.kind==='build'||drops===1;let i=0;if(big){const air=Math.min(6,4.2/B);set('wall',a,0,[17,1.0]);set('pipe',a,0,2.4);kick(a,0,air,{gap:true,k:1.15,h:7.5});set('pitch',a,.4,-34);set('pitch',a,air-1,-12);set('pitch',a,air+1,-9);i=Math.ceil(air/4)}
+      const seq=['canyon','leap','rush','ridge','hop','canyon','leap','hop'];for(let j=0;i<n;i++,j++)S[seq[(j+(drops-1)*3)%8]](a+i,1.15)}
+    else if(k==='break'){for(let i=0;i<n;i+=2){const air=Math.min(6,4.4/B);if(i+1<n){set('wall',a+i,0,[17,.7]);set('pipe',a+i,0,2);set('pitch',a+i,-.5,0);kick(a+i,0,air,{gap:i%4===0,k:.95});set('pitch',a+i,.5,-15);set('pitch',a+i,air-1,-4);side=-side;turn(a+i,0,7,40)}else S.hop(a+i,.8)}}
+    else{for(let i=0;i<n;i++)i%2?S.rush(a+i,.7):S.hop(a+i,.8)}
   });
-  // no two launches on top of each other
-  const ks=M.filter(m=>m.type==='kick').sort((p,q)=>p.t-q.t);let end=-9;for(const m of ks){if(m.t<end+1.1*B||m.t>song.dur-4*B)m.dead=true;else end=m.t+m.air*B}
-  return M.filter(m=>!m.dead).sort((p,q)=>p.t-q.t);
+  // no two launches on top of each other; the very last one flies into the record
+  const E=song.dur-(song.tail||3.2),end0=T(Math.round((E-song.t0)/B/1)/4);let end=-9;
+  const ks=M.filter(m=>m.type==='kick').sort((p,q)=>p.t-q.t);for(const m of ks){if(m.t<end+.42*B||m.t+m.air*B>end0-.4*B)m.dead=true;else end=m.t+m.air*B}
+  M.push({type:'kick',t:end0,air:Math.ceil((song.dur-end0+3)/B),h:7,apex:46,gap:true,final:true});M.push({type:'pitch',t:end0-1.5*B,v:4},{type:'pitch',t:end0+.3,v:2},{type:'pipe',t:end0-3*B,v:2},{type:'wall',t:end0-3*B,v:[16,.8]},{type:'ridge',t:end0-3*B,v:1});
+  return M.filter(m=>!m.dead&&(m.t<end0+1||m.final)).sort((p,q)=>p.t-q.t);
 }
 
 const qmul=(a,b)=>[a[3]*b[0]+a[0]*b[3]+a[1]*b[2]-a[2]*b[1],a[3]*b[1]-a[0]*b[2]+a[1]*b[3]+a[2]*b[0],a[3]*b[2]+a[0]*b[1]-a[1]*b[0]+a[2]*b[3],a[3]*b[3]-a[0]*b[0]-a[1]*b[1]-a[2]*b[2]];
@@ -49,34 +59,32 @@ export class Course{
     // ---- control curves
     const pit=new Float64Array(N),yaw=new Float64Array(N),roll=new Float64Array(N),bet=new Float64Array(N),dep=new Float64Array(N),reach=new Float64Array(N).fill(1);
     const D=Math.PI/180;
-    const keys=(type,f,init)=>{const K=moves.filter(m=>m.type===type).map(m=>[this.s(m.t),f(m)]).sort((a,b)=>a[0]-b[0]);const o=new Float64Array(N);let j=0,v=K.length?K[0][1]:init;for(let i=0;i<N;i++){while(j<K.length&&K[j][0]<=i*DS){v=K[j][1];j++}o[i]=v}return o};
+    const keys=(type,f,init)=>{const K=moves.filter(m=>m.type===type).map(m=>[this.s(m.t),f(m.v)]).sort((a,b)=>a[0]-b[0]);const o=new Float64Array(N);let j=0,v=K.length?K[0][1]:init;for(let i=0;i<N;i++){while(j<K.length&&K[j][0]<=i*DS){v=K[j][1];j++}o[i]=v}return o};
     const soften=(a,m,pp=2)=>{for(let p=0;p<pp;p++){let v=a[0];const k=1-Math.exp(-DS/m);for(let i=0;i<N;i++){v+=(a[i]-v)*k;a[i]=v}v=a[N-1];for(let i=N-1;i>=0;i--){v+=(a[i]-v)*k;a[i]=v}}return a};
-    pit.set(soften(keys('pitch',m=>m.a*D,0),13));dep.set(soften(keys('pipe',m=>m.d,2.5),16));
-    // rolling ground: long swells, a few degrees, so the horizon never lies still
-    for(let i=0;i<N;i++){const s=i*DS;pit[i]+=(1.7*Math.sin(s*0.021)+1.3*Math.sin(s*0.0137+1)+1.1*Math.sin(s*0.047+2))*D;yaw[i]+=(5*Math.sin(s*0.0061)+3*Math.sin(s*0.0113+2))*D}
-    for(const m of moves){if(m.type==='turn'){const a=this.s(m.t),b=this.s(m.e);for(let i=Math.floor(a);i<N;i++)yaw[i]-=m.a*D*smooth(a,b,i)}
-      if(m.type==='loop'){const a=this.s(m.t),b=this.s(m.e),L=b-a;let acc=0;const w=[];for(let i=0;i<=L;i++){const u=i/L;w.push(smooth(0,0.16,u)*(1-smooth(0.84,1,u))*(1+0.35*Math.exp(-(((u-0.5)/0.16)**2))));acc+=w[i]}
-        let c=0;for(let i=Math.floor(a);i<N;i++){const j=i-Math.floor(a);if(j<w.length)c+=w[j]/acc;pit[i]+=Math.min(1,c)*2*Math.PI}
-        for(let i=Math.max(0,Math.floor(a-90));i<Math.min(N,b+90);i++){reach[i]=Math.min(reach[i],Math.max(1-smooth(a-85,a-22,i),smooth(b+22,b+85,i)));bet[i]+=0.17*smooth(a-14,a+22,i)*(1-smooth(b-22,b+14,i))}
-        m.s0=a;m.s1=b}}
+    pit.set(soften(keys('pitch',v=>v*D,-6*D),22));dep.set(soften(keys('pipe',v=>v,2.5),16));const wid=soften(keys('wall',v=>v[0],15),16),rou=soften(keys('wall',v=>v[1],.9),20);reach.set(soften(keys('ridge',v=>v,1),20));
+    // long swells underneath, so the horizon never lies still
+    for(let i=0;i<N;i++){const s=i*DS;pit[i]+=(1.6*Math.sin(s*0.0125)+1.2*Math.sin(s*0.0081+1)+.9*Math.sin(s*0.027+2))*D;yaw[i]+=(6*Math.sin(s*0.0036)+3*Math.sin(s*0.0067+2))*D}
+    for(const m of moves)if(m.type==='turn'){const a=this.s(m.t),b=this.s(m.e);for(let i=Math.floor(a);i<N;i++)yaw[i]-=m.a*D*smooth(a,b,i)}
     // lean into turns
-    {const cur=new Float64Array(N);for(let i=1;i<N-1;i++)cur[i]=(yaw[i+1]-yaw[i-1])/(2*DS);soften(cur,9,1);for(let i=0;i<N;i++){const v=this.vAtS(i*DS);roll[i]+=clamp(cur[i]*v*v/G*0.92,-0.62,0.62)*reach[i]}}
+    {const cur=new Float64Array(N);for(let i=1;i<N-1;i++)cur[i]=(yaw[i+1]-yaw[i-1])/(2*DS);soften(cur,9,1);for(let i=0;i<N;i++){const v=this.vAtS(i*DS);roll[i]+=clamp(cur[i]*v*v/G*.55,-.52,.52)}soften(roll,34,2)}
     // ---- integrate
     let P=[0,0,0],pq=null;const T3=[];
     for(let i=0;i<N;i++){let q=qmul(qmul(qmul(qax(0,1,0,yaw[i]),qax(1,0,0,pit[i])),qax(0,1,0,-bet[i])),qax(0,0,1,roll[i]));if(pq&&q[0]*pq[0]+q[1]*pq[1]+q[2]*pq[2]+q[3]*pq[3]<0)q=q.map(v=>-v);pq=q;
       const t=qrot(q,[0,0,-1]);T3.push(t);this.pos.set([P[0],P[1],P[2],0],i*4);this.quat.set(q,i*4);P=[P[0]+t[0]*DS,P[1]+t[1]*DS,P[2]+t[2]*DS]}
     this.ku=new Float32Array(N);for(let i=1;i<N-1;i++){const u=qrot([...this.quat.subarray(i*4,i*4+4)],[0,1,0]);this.ku[i]=((T3[i+1][0]-T3[i-1][0])*u[0]+(T3[i+1][1]-T3[i-1][1])*u[1]+(T3[i+1][2]-T3[i-1][2])*u[2])/(2*DS)}
-    for(let i=0;i<N;i++){const s=i*DS;this.shape.set([dep[i]*reach[i]+0.6*(1-reach[i]),14.5,reach[i],0.75+0.35*Math.sin(s*0.009)],i*4)}
+    for(let i=0;i<N;i++){const s=i*DS;this.shape.set([dep[i],wid[i],reach[i],rou[i]*(1+.25*Math.sin(s*.011))],i*4)}
     // ---- kickers: a curved ramp up to a lip that sits exactly on the beat, then a soft hump to come down on
-    for(const m of moves){if(m.type!=='kick')continue;const v=this.v(m.t),sL=this.s(m.t),A=m.air*B,vy=Math.max(2.5,(G*A*A/2*0.86-m.h)/A),Lr=clamp(2*m.h*v/vy,12,46),sE=this.s(m.t+A);m.s=sL;m.vy=vy;m.Lr=Lr;
-      // the lines differ: one side gets the taller lip, the other a mellower one
-      const big=r()<0.5?-1:1,f=LANES.map(x=>1+0.20*big*x/12);m.big=big;
-      for(let i=Math.max(0,Math.floor(sL-Lr));i<Math.min(N,sL+9);i++){const u=(i-(sL-Lr))/Lr,e=u<=1?u*u*(0.85+0.15*u):0,back=i>sL?m.h*(1-smooth(sL,sL+7,i)):0;for(let l=0;l<4;l++){const y=u<=1?m.h*e:back;this.kick[i*4+l]=Math.max(this.kick[i*4+l],y*f[l])}}
-      const H=0.7+0.45*m.air;for(let i=Math.max(0,Math.floor(sE-20));i<Math.min(N,sE+26);i++){const y=H*(i<sE-3?smooth(sE-20,sE-3,i):1-smooth(sE-3,sE+26,i));for(let l=0;l<4;l++)this.kick[i*4+l]+=y*(1-reach[i]>0.5?0:1)}}
+    this.kicks=moves.filter(m=>m.type==='kick');this.gaps=[];
+    for(const m of this.kicks){const v=this.v(m.t),sL=this.s(m.t),A=m.air*B,vy=4*Math.max(1.2,m.apex-m.h*.5)/A,Lr=clamp(1.7*m.h*v/vy,20,85),sE=this.s(m.t+A);m.s=sL;m.vy=m.final?44:vy;m.Lr=Lr;m.sE=sE;
+      const big=r()<.5?-1:1,f=LANES.map(x=>1+.14*big*x/12);m.big=big;
+      for(let i=Math.max(0,Math.floor(sL-Lr));i<Math.min(N,sL+14);i++){const u=(i-(sL-Lr))/Lr,e=u<=1?u*u*(.8+.2*u):0,back=i>sL?m.h*(1-smooth(sL,sL+11,i)):0;for(let l=0;l<4;l++)this.kick[i*4+l]=Math.max(this.kick[i*4+l],(u<=1?m.h*e:back)*f[l])}
+      if(!m.final){const H=.5+.6*A,L0=clamp(v*.28,10,30),L1=clamp(v*.5,16,48);for(let i=Math.max(0,Math.floor(sE-L0));i<Math.min(N,sE+L1);i++){const y=H*(i<sE-2?smooth(sE-L0,sE-2,i):1-smooth(sE-2,sE+L1,i));for(let l=0;l<4;l++)this.kick[i*4+l]+=y}}
+      // the land falls away between the lip and the far side
+      if(m.gap){const a=sL+4,b=m.final?N+99:sE-v*.10-6;if(b-a>30){this.gaps.push([a,b]);for(let i=Math.max(0,Math.floor(a));i<Math.min(N,b);i++){const q=Math.min(smooth(a,a+16,i),1-smooth(b-16,b,i));this.pos[i*4+3]=Math.max(this.pos[i*4+3],115*q)}}}}
     // the crest of a drop: the hill simply ends
     this.bumps=[];
     // little rollers on the outer lines between kickers: pump track
-    {let s=120;while(s<N-200){const i0=Math.floor(s),L=22+r()*10,l=r()<0.5?0:3;let free=true;for(let i=i0-10;i<i0+L*3+10;i++)if((this.kick[i*4+l]||0)>0.02||reach[clamp(i,0,N-1)]<0.98){free=false;break}
+    {let s=120;while(s<N-200){const i0=Math.floor(s),L=22+r()*10,l=r()<0.5?0:3;let free=true;for(let i=i0-10;i<i0+L*3+10;i++)if((this.kick[i*4+l]||0)>0.02||reach[clamp(i,0,N-1)]<.9||this.pos[clamp(i,0,N-1)*4+3]>0){free=false;break}
       if(free)for(let i=i0;i<i0+L*3;i++)this.kick[i*4+l]+=1.15*Math.sin(Math.PI*((i-i0)%L)/L)**2;s+=L*3+40+r()*90}}
   }
   // song time → metres / speed, and back
@@ -89,21 +97,20 @@ export class Course{
   kuAt(s){const i=clamp(Math.round(s),0,this.N-1);return this.ku[i]}
   // ground height in the corridor (the same formula runs in the shaders)
   ground(s,x){const sh=this.get4(this.shape,s,this._a||(this._a=[0,0,0,0])),k=this.get4(this.kick,s,this._b||(this._b=[0,0,0,0]));const a=Math.abs(x),u=Math.min(a/sh[1],1.5);
-    const t=clamp((x+12)/8,0,2.999),i=Math.floor(t),f=smooth(0,1,t-i);return sh[0]*u*u+lerp(k[i],k[i+1],f)*(1-smooth(14,22,a))}
+    const t=clamp((x+12)/8,0,2.999),i=Math.floor(t),f=smooth(0,1,t-i);return sh[0]*u*u+lerp(k[i],k[i+1],f)*(1-smooth(14,22,a))-this.gapAt(s)}
+  gapAt(s){s=clamp(s/DS,0,this.N-1.001);const i=Math.floor(s);return this.pos[i*4+3]+(this.pos[i*4+7]-this.pos[i*4+3])*(s-i)}
 }
 
 // ---- vertical motion: gravity, the rail's own curve, and landings that fall on the beat
 export class Body{
   constructor(c){this.c=c;this.h=0;this.vh=0;this.air=false;this.gk=1;this.airT=0;this.landIn=0;this.ev=null;this.prevG=null}
-  kickNear(t){const M=this.c.kicks||(this.c.kicks=this.c.moves.filter(m=>m.type==='kick'));for(const m of M)if(t>m.t-0.22&&t<m.t+0.05)return m;return null}
+  kickNear(t){for(const m of this.c.kicks)if(t>m.t-.10&&t<m.t+.06)return m;return null}
   acc(t,s,v){const f=this.c.frame(s,this._f||(this._f={}));return-(G*f.U[1]+v*v*this.c.kuAt(s))}
   launch(t,x,vy,beats){ // choose how strongly gravity pulls so the paws touch down exactly on a beat
-    const c=this.c,B=c.song.beat,g=G;const fly=(k,max=5)=>{let h=this.h,v=vy,q=t;const d=1/120;while(q<t+max){const s=c.s(q),V=c.v(q);v+=this.eff(q,s,V)*k*d;h+=v*d;q+=d;if(v<0&&h<=c.ground(c.s(q),x))return q-t}return max};
-    const t1=fly(1);let tgt;if(beats)tgt=t+beats*B;else{const u=(t+t1-c.song.t0)/B;tgt=c.song.t0+Math.max(Math.ceil((t+0.12-c.song.t0)/B*2)/2,Math.round(u*(t1<1.2*B?2:1))/(t1<1.2*B?2:1))*B}
-    let a=0.35,b=3;const want=tgt-t;for(let i=0;i<16;i++){const m=(a+b)/2;if(fly(m)>want)a=m;else b=m}
+    const c=this.c,B=c.song.beat,g=G;const fly=(k,max=9)=>{let h=this.h,v=vy,q=t;const d=1/120;while(q<t+max){const s=c.s(q),V=c.v(q);v+=this.eff(q,s,V)*k*d;h+=v*d;q+=d;if(v<0&&h<=c.ground(c.s(q),x))return q-t}return max};
+    const t1=beats?0:fly(1);let tgt;if(beats)tgt=t+beats*B;else{const u=(t+t1-c.song.t0)/B;tgt=c.song.t0+Math.max(Math.ceil((t+0.12-c.song.t0)/B*2)/2,Math.round(u*(t1<1.2*B?2:1))/(t1<1.2*B?2:1))*B}
+    let a=0.06,b=5;const want=tgt-t;for(let i=0;i<16;i++){const m=(a+b)/2;if(fly(m)>want)a=m;else b=m}
     this.gk=(a+b)/2;this.vh=vy;this.air=true;this.airT=0;this.tL=tgt;this.t0=t;this.ev='launch'}
-  // a well-timed leap: thrown higher, still landing on the same beat
-  boost(t,x,f){const left=this.tL-t;if(left<.15)return;this.vh=this.vh*f+1.5;const c=this.c;const fly=k=>{let h=this.h,v=this.vh,q=t;const d=1/120;while(q<t+5){const s=c.s(q),V=c.v(q);v+=this.eff(q,s,V)*k*d;h+=v*d;q+=d;if(v<0&&h<=c.ground(c.s(q),x))return q-t}return 5};let a=.35,b=4;for(let i=0;i<14;i++){const m=(a+b)/2;if(fly(m)>left)a=m;else b=m}this.gk=(a+b)/2}
   eff(t,s,v){return Math.min(-7,this.acc(t,s,v))}      // the pull relative to the rail; never lets the rabbit drift away from a loop
   step(t,dt,x){const c=this.c,s=c.s(t),v=c.v(t),g=c.ground(s,x);this.ev=null;
     if(this.air){const a=this.eff(t,s,v)*this.gk;this.vh+=a*dt;this.h+=this.vh*dt;this.airT+=dt;if(this.airT<=.25&&this.h<g)this.h=g;
@@ -111,8 +118,8 @@ export class Body{
       return}
     const vg=this.prevG===null?0:(g-this.prevG)/dt;
     // does the ground fall away faster than the rabbit would?
-    const la=0.14,hg=c.ground(c.s(t+la),x),hf=this.h+this.vh*la+0.5*this.eff(t,s,v)*la*la;
+    const la=.2,hg=c.ground(c.s(t+la),x),hf=this.h+this.vh*la+0.5*this.eff(t,s,v)*la*la;
     const m=this.kickNear(t);
-    if(this.prevG!==null&&((m&&m!==this.used&&t>=m.t-0.02)||(!m&&hf-hg>0.55&&this.vh>1))){if(m){this.used=m;this.launch(t,x,Math.max(this.vh,m.vy),m.air+(m.t-t)/c.song.beat)}else this.launch(t,x,this.vh);return}
+    if(this.prevG!==null&&((m&&m!==this.used&&t>=m.t-0.02)||(!m&&hf-hg>1.0&&this.vh>1&&!c.kicks.some(k=>k.t>t&&k.t<t+.45)))){if(m){this.used=m;this.kick=m;this.launch(t,x,m.vy,m.air+(m.t-t)/c.song.beat);if(m.final)this.gk=.42}else{this.kick=null;this.launch(t,x,this.vh)}return}
     this.vh=lerp(this.vh,clamp(vg,-30,40),1-Math.exp(-dt/0.02));this.h=g;this.prevG=g}
 }

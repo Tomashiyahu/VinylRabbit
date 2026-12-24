@@ -6,7 +6,7 @@ import{clamp,lerp,rng,smooth}from'./song.js';
 export const U={uTime:{value:0},uK:{value:1},uSr:{value:0},uN:{value:2},tPos:{value:null},tQuat:{value:null},tShape:{value:null},tKick:{value:null},uCr:{value:new THREE.Vector3()},
   tG:{value:null},tAO:{value:null},tCloud:{value:null},tCloudA:{value:null},
   uSun:{value:new THREE.Vector3(0,.2,-1).normalize()},uZen:{value:new THREE.Color()},uMid:{value:new THREE.Color()},uHor:{value:new THREE.Color()},uSunC:{value:new THREE.Color()},uShade:{value:new THREE.Color()},uSky:{value:new THREE.Color()},
-  uBass:{value:0},uAll:{value:0},uBeat:{value:0},uFlow:{value:0},uRab:{value:new THREE.Vector3()},uRabI:{value:1},uRip:{value:[0,1,2,3].map(()=>new THREE.Vector4(0,0,-9,0))},uWorld:{value:new THREE.Vector3()},uStars:{value:1},uSpin:{value:0},uDisc:{value:.17},uSpeed:{value:0},uDim:{value:0}};
+  uBass:{value:0},uAll:{value:0},uBeat:{value:0},uFlow:{value:0},uRab:{value:new THREE.Vector3()},uRabI:{value:1},uRip:{value:[0,1,2,3].map(()=>new THREE.Vector4(0,0,-9,0))},uWorld:{value:new THREE.Vector3()},uStars:{value:1},uSpin:{value:0},uDisc:{value:.17},uSpeed:{value:0},uDim:{value:0},uOrb:{value:[0,1,2,3].map(()=>new THREE.Vector4(0,0,0,0))},uWave:{value:0},uWaveA:{value:0}};
 
 export const RAIL=/*glsl*/`
 uniform highp sampler2D tPos,tQuat,tShape,tKick;uniform sampler2D tG;uniform float uK,uSr,uN,uTime,uBass,uBeat;uniform vec3 uCr;
@@ -15,8 +15,9 @@ vec3 qr(vec4 q,vec3 v){return v+2.*cross(q.xyz,cross(q.xyz,v)+q.w*v);}
 float pipe(vec4 sh,vec4 k,float x){float a=abs(x),u=min(a/sh.y,1.5);float t=clamp((x+12.)/8.,0.,2.999),i=floor(t),f=t-i;f=f*f*(3.-2.*f);float k0=i<.5?k.x:i<1.5?k.y:k.z,k1=i<.5?k.y:i<1.5?k.z:k.w;return sh.x*u*u+mix(k0,k1,f)*(1.-smoothstep(14.,22.,a));}
 float hills(vec4 sh,float s,float x){float a=abs(x),w=smoothstep(sh.y*.93,sh.y+20.,a)*sh.z;if(w<=0.)return 0.;
   float h1=textureLod(tG,vec2(s,x)/188.,3.4).b,h2=textureLod(tG,vec2(x-s*.31,s+x*.31)/71.+.37,3.).b,h3=textureLod(tG,vec2(s,x)/21.,2.6).b;
-  return w*sh.w*((h1-.38)*25.+(h2-.45)*11.+(h3-.5)*3.4+smoothstep(24.,95.,a)*7.);}
+  return w*sh.w*((h1-.38)*25.+(h2-.45)*11.+(h3-.5)*3.4+smoothstep(24.,70.,a)*6.)-sh.z*pow(smoothstep(58.,112.,a),1.6)*(46.+60.*h1);}
 float land(vec4 sh,vec4 k,float s,float x){return pipe(sh,k,x)+hills(sh,s,x)-(1.-sh.z)*(smoothstep(10.,15.,abs(x))*5.+smoothstep(12.,50.,abs(x))*66.);}
+float chasm(float s,float x){float a=abs(x);float w=smoothstep(11.,40.,a);return fx(tPos,s+w*((textureLod(tG,vec2(x/118.,.37+floor(s/400.)*.17),4.).b-.5)*74.+(textureLod(tG,vec2(x/37.,.81),3.).b-.5)*22.)).w;}
 vec3 place(float s,float x,float h){vec4 p=fx(tPos,s),q=normalize(fx(tQuat,s));return uK*(p.xyz-uCr)+qr(q,vec3(x,h,0.));}
 `;
 export const LIGHT=/*glsl*/`
@@ -71,13 +72,13 @@ export class World{
     k=0;for(let j=0;j<nR-1;j++)for(let i=0;i<nC-1;i++){const a=j*nC+i,b=a+1,c=a+nC,d=c+1;I[k++]=a;I[k++]=b;I[k++]=c;I[k++]=b;I[k++]=d;I[k++]=c}
     const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(P,3));g.setIndex(new THREE.BufferAttribute(I,1));
     this.uBase={value:0};
-    const m=new THREE.ShaderMaterial({uniforms:{...U,uBase:this.uBase},side:THREE.DoubleSide,vertexShader:RAIL+/*glsl*/`uniform float uBase;varying vec3 vP,vN,vT,vR;varying vec4 vC;varying float vH;
+    const m=new THREE.ShaderMaterial({uniforms:{...U,uBase:this.uBase},side:THREE.DoubleSide,vertexShader:RAIL+/*glsl*/`uniform float uBase;varying vec3 vP,vN,vT,vR;varying vec4 vC;varying float vH,vG;
       void main(){float s=clamp(uBase+position.x,0.,uN-3.),xc=position.y;vec4 sh=fx(tShape,s),k=fx(tKick,s),q=normalize(fx(tQuat,s));float a=abs(xc);float x=a<11.?xc:sign(xc)*(11.+(a-11.)*mix(.05,1.,smoothstep(0.,.45,sh.z)));
-        float h=land(sh,k,s,x);float e=1.2;float sink=smoothstep(560.,900.,s-uSr);h-=sink*sink*70.;vec4 sh2=fx(tShape,s+e),k2=fx(tKick,s+e);float hs=(land(sh2,k2,s+e,x)-h-sink*sink*70.)/(e*uK),hx=(land(sh,k,s,x+e*.7)-land(sh,k,s,x-e*.7))/(1.4*e);
+        float g0=chasm(s,x);vG=g0;float h=land(sh,k,s,x)-g0;float e=1.2;float sink=smoothstep(560.,900.,s-uSr);h-=sink*sink*70.;vec4 sh2=fx(tShape,s+e),k2=fx(tKick,s+e);float hs=(land(sh2,k2,s+e,x)-chasm(s+e,x)-h-sink*sink*70.)/(e*uK),hx=(land(sh,k,s,x+e*.7)-land(sh,k,s,x-e*.7))/(1.4*e);
         vec3 T=qr(q,vec3(0,0,-1)),R=qr(q,vec3(1,0,0)),Up=qr(q,vec3(0,1,0));vN=normalize(Up-T*hs-R*hx);vT=normalize(T+Up*hs);vR=normalize(R+Up*hx);
         vP=uK*(fx(tPos,s).xyz-uCr)+R*x+Up*h;vC=vec4(s,x,sh.y,sh.z);vH=h;gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.);}`,
-      fragmentShader:NOISE+LIGHT+/*glsl*/`uniform sampler2D tG,tAO;uniform float uTime,uBass,uBeat,uSr,uK,uFlow;uniform vec4 uRip[4];varying vec3 vP,vN,vT,vR;varying vec4 vC;varying float vH;
-      void main(){float s=vC.x,x=vC.y,a=abs(x);vec3 V=-vP+cameraPosition;float d=length(V);V/=d;
+      fragmentShader:NOISE+LIGHT+/*glsl*/`uniform sampler2D tG,tAO;uniform float uTime,uBass,uBeat,uSr,uK,uFlow;uniform vec4 uRip[4],uOrb[4];uniform float uWave,uWaveA;varying vec3 vP,vN,vT,vR;varying vec4 vC;varying float vH,vG;
+      void main(){if(vG>104.)discard;float s=vC.x+vG*.8,x=vC.y,a=abs(x);vec3 V=-vP+cameraPosition;float d=length(V);V/=d;
         vec2 u=vec2(s,x+sign(x)*max(vH-1.5,0.)*.85*smoothstep(9.,20.,a));vec2 ub=vec2(u.x*.8-u.y*.6,u.x*.6+u.y*.8);
         vec3 t1=texture2D(tG,u/47.,2.2).rgb,t2=texture2D(tG,ub/15.+.21,1.8).rgb,t3=texture2D(tG,u/4.6+.63,1.2).rgb;float f3=smoothstep(60.,8.,d),f2=smoothstep(260.,40.,d);
         float o1=texture2D(tAO,u/47.,2.2).r,o2=texture2D(tAO,ub/15.+.21,1.8).r;
@@ -99,8 +100,11 @@ export class World{
         float fold=smoothstep(.55,.12,hh)*(1.-crease*.5);c+=vec3(.16,.5,1.)*fold*uBass*uBass*(.55+.6*uFlow)*exp(-d*.006)*(1.-lane*.75);
         // the rabbit's own light, and rings that run out from every catch and landing
         vec3 L=uRab-vP;float ld=dot(L,L);float rl=uRabI*.40/(1.+ld*.085);c+=vec3(.13,.42,1.)*rl*(.35+.65*clamp(dot(N,normalize(L)),0.,1.))*(.5+.7*crease);
-        for(int i=0;i<4;i++){vec4 r=uRip[i];if(r.z<1.6&&r.z>=0.){float q=length(vec2((s-r.x)*uK,x-r.y)),w=.8+r.z*3.2,rr=r.z*30.*(1.-r.z*.22);float g=exp(-pow((q-rr)/w,2.))*exp(-r.z*2.6)*r.w;c+=vec3(.45,.8,1.)*g*(.25+.9*hh)*.62;}}
-        c=aerial(c,vP-cameraPosition,.0021);{vec3 rd=normalize(vP-cameraPosition);c=mix(c,haze(vec3(rd.x,max(rd.y,-.03),rd.z)),smoothstep(480.,860.,s-uSr));}
+        for(int i=0;i<4;i++){vec4 o=uOrb[i];vec3 q=o.xyz-vP;float e=dot(q,q);c+=vec3(.20,.52,1.)*o.w/(1.+e*.16)*(.35+.65*crease);}
+        // every beat sends a breath of light ahead through the clouds
+        {float q=(vC.x-uSr-uWave)/16.;c+=mix(vec3(.10,.34,.95),uSunC,.25)*exp(-q*q)*uWaveA*hh*hh*(.35+.65*(1.-lane))*.9;}
+        s=vC.x;for(int i=0;i<4;i++){vec4 r=uRip[i];if(r.z<1.6&&r.z>=0.){float q=length(vec2((s-r.x)*uK,x-r.y)),w=.8+r.z*3.2,rr=r.z*30.*(1.-r.z*.22);float g=exp(-pow((q-rr)/w,2.))*exp(-r.z*2.6)*r.w;c+=vec3(.45,.8,1.)*g*(.25+.9*hh)*.62;}}
+        c*=mix(vec3(.62,.70,.86),vec3(.52,.62,.80),lane);c=aerial(c,vP-cameraPosition,.0017);{vec3 rd=normalize(vP-cameraPosition);c=mix(c,haze(vec3(rd.x,max(rd.y,-.03),rd.z)),smoothstep(480.,860.,vC.x-uSr));c=mix(c,haze(rd)*.8,smoothstep(45.,103.,vG));}
         gl_FragColor=vec4(c*(1.-uDim*.45),1.);}`});
     const mesh=new THREE.Mesh(g,m);mesh.frustumCulled=false;mesh.renderOrder=0;this.g.add(mesh);this.groundMesh=mesh}
 
@@ -115,14 +119,14 @@ export class World{
   static slice(mesh,s0,s1){const S=mesh.S;const f=v=>{let a=0,b=S.length;while(a<b){const m=(a+b)>>1;if(S[m]<v)a=m+1;else b=m}return a};const i0=f(s0),i1=f(s1);mesh.u.uEnd.value=i1-1;mesh.geometry.instanceCount=i1-i0;mesh.visible=i1>i0}
 
   puffMesh(){this.puffs=this.itemMesh(0,5,/*glsl*/`varying vec2 vU;varying vec4 vI;varying vec3 vP;varying float vHt;
-    void main(){int i=uEnd-gl_InstanceID;vec4 a=it(tIA,i),b=it(tIB,i);float s=a.x,x=a.y,z=a.w;vec4 q=normalize(fx(tQuat,s)),sh=fx(tShape,s),k=fx(tKick,s);float g=land(sh,k,s,x);float dr=b.z*sin(uTime*.25+b.y*20.)*.6;
+    void main(){int i=uEnd-gl_InstanceID;vec4 a=it(tIA,i),b=it(tIB,i);float s=a.x,x=a.y,z=a.w;vec4 q=normalize(fx(tQuat,s)),sh=fx(tShape,s),k=fx(tKick,s);float ch=chasm(s,x),g=land(sh,k,s,x)-ch;float dr=b.z*sin(uTime*.25+b.y*20.)*.6;
       vec3 c=uK*(fx(tPos,s).xyz-uCr)+qr(q,vec3(x+dr,g+a.z,0.));vec3 vc=(viewMatrix*vec4(c,1.)).xyz;vec3 Up=(viewMatrix*vec4(qr(q,vec3(0,1,0)),0.)).xyz,Rt=(viewMatrix*vec4(qr(q,vec3(1,0,0)),0.)).xyz;
       vec2 uy=normalize(Up.xy+vec2(0.,1e-4));float rot=b.w;mat2 M=mat2(uy.y,-uy.x,uy.x,uy.y);vec2 o=M*(position.xy*vec2(1.,1.)*z*(1.+uBass*.05));vc.xy+=o;
-      vHt=a.z+dot(vec3(o,0.),Up)-(land(sh,k,s,x+dot(vec3(o,0.),Rt)*.7)-g);vU=atlasUV(b.x,position.xy,b.y>.5?1.:-1.);vP=(inverse(viewMatrix)*vec4(vc,1.)).xyz;vI=vec4(z,s,length(vc),b.z);gl_Position=projectionMatrix*vec4(vc,1.);}`,/*glsl*/`
+      vHt=a.z+dot(vec3(o,0.),Up)-(land(sh,k,s,x+dot(vec3(o,0.),Rt)*.7)-ch-g);vU=atlasUV(b.x,position.xy,b.y>.5?1.:-1.);vP=(inverse(viewMatrix)*vec4(vc,1.)).xyz;vI=vec4(z,s,length(vc),b.z);gl_Position=projectionMatrix*vec4(vc,1.);}`,/*glsl*/`
     uniform sampler2D tCloud,tCloudA;varying vec2 vU;varying vec4 vI;varying vec3 vP;varying float vHt;uniform float uBass;
-    void main(){float al=texture2D(tCloudA,vU).r;al*=smoothstep(-.12*vI.x,.42*vI.x,vHt)*smoothstep(5.,16.,vI.z)*smoothstep(430.,330.,vI.z);if(al<.004)discard;vec3 t=texture2D(tCloud,vU).rgb;t=pow(t,vec3(1.25));
+    void main(){float al=texture2D(tCloudA,vU).r;al*=smoothstep(-.12*vI.x,.42*vI.x,vHt)*smoothstep(6.,17.,vI.z)*smoothstep(430.,330.,vI.z);if(al<.004)discard;vec3 t=texture2D(tCloud,vU).rgb;t=pow(t,vec3(1.25));
       vec3 rd=normalize(vP-cameraPosition);float fs=pow(max(dot(rd,uSun),0.),3.);
-      vec3 c=mix(uShade*.9,uSky*1.05,t.b)*(.45+.75*t.b)+uSunC*t.r*.22+uSunC*t.g*(.28+1.1*fs);
+      vec3 c=mix(uShade*.9,uSky*1.05,t.b)*(.45+.75*t.b)+uSunC*t.r*.13+uSunC*t.g*(.20+.95*fs);
       c+=uSunC*pow(1.-al,2.)*al*(.25+1.6*fs);                                     // thin edges take the light
       vec3 L=uRab-vP;c+=vec3(.36,.72,1.)*uRabI/(1.+dot(L,L)*.03)*(.35+.5*t.r)*.8;
       c=aerial(c,vP-cameraPosition,.0021)*(1.-uDim*.45);gl_FragColor=vec4(c*al,al);}`)}
@@ -132,32 +136,36 @@ export class World{
       vec3 p=c+r*position.x*sz.x+vec3(0,1,0)*(position.y*.5+.5)*2.*sz.y;vU=atlasUV(b.x,position.xy,b.y>.5?1.:-1.);vP=p;vD=length(f);vY=position.y*.5+.5;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,/*glsl*/`
     uniform sampler2D tCloud,tCloudA;varying vec2 vU;varying float vD,vY;varying vec3 vP;uniform float uBass;
     void main(){float al=texture2D(tCloudA,vU).r*smoothstep(0.,.16,vY);al*=smoothstep(3000.,2400.,vD)*smoothstep(90.,190.,vD);if(al<.004)discard;vec3 t=pow(texture2D(tCloud,vU).rgb,vec3(1.3));vec3 rd=normalize(vP-cameraPosition);float mu=max(dot(rd,uSun),0.);float fs=pow(mu,4.);
-      vec3 c=mix(uShade*.8,uSky*.95,t.b)*(.4+.75*t.b)+uSunC*t.r*.26+uSunC*t.g*(.22+1.35*fs);c+=uSunC*pow(1.-al,1.5)*al*(.3+2.2*fs);
+      vec3 c=mix(uShade*.8,uSky*.95,t.b)*(.4+.75*t.b)+uSunC*t.r*.26+uSunC*t.g*(.16+.95*fs);c+=uSunC*pow(1.-al,1.5)*al*(.3+1.9*fs);
       c=mix(c,uSky*.75,(1.-vY)*(1.-vY)*.5);
       float d=length(vP-cameraPosition);vec3 hz=haze(vec3(rd.x,max(rd.y,-.02),rd.z));c=mix(c,hz,1.-exp(-d*.00062));gl_FragColor=vec4(c*al*(1.-uDim*.45),al);}`);this.far.material.depthTest=true}
 
   scatter(c){const r=rng(21),P=[],F=[],a=[0,0,0,0];
-    for(let s=20;s<c.N-20;s+=2.1){const sh=c.get4(c.shape,s,a),rc=sh[2];const side=r()<.5?-1:1;
-      if(rc<.6){ // the ribbon of a loop floats: cloud hugs its edges and underside
-        for(const sd of[-1,1])P.push({s,a:[s,sd*(11.6+r()*.9),-1.1-r()*1.2,2.6+r()*1.7],b:[4+Math.floor(r()*4),r(),.2,0]});continue}
-      const u=r();
-      if(u<.62){const x=side*(sh[1]*(1.02+r()*.5));P.push({s,a:[s,x,.6+r()*1.4,2.6+r()*3.6],b:[4+Math.floor(r()*4),r(),.4,0]})}         // along the crest of the run
-      else if(u<.92){const x=side*(24+r()*62);const z=5+r()*10;P.push({s,a:[s,x,z*.2+r()*z*.35,z],b:[4+Math.floor(r()*4),r(),.8,0]})}
-      else{const x=side*(17+r()*40);P.push({s,a:[s,x,12+r()*20,3+r()*7],b:[4+Math.floor(r()*4),r(),2,0]})}}                       // a few loose ones drifting overhead
+    const inGap=s=>c.pos[clamp(Math.floor(s),0,c.N-1)*4+3]>2,pf=()=>4+Math.floor(r()*4);
+    for(let s=20;s<c.N-20;s+=2.3){const sh=c.get4(c.shape,s,a),z=sh[2],W=sh[1];const side=r()<.5?-1:1,u=r();
+      if(inGap(s)){if(u<.34){const q=7+r()*11;P.push({s,a:[s,(r()*2-1)*70,115-18-r()*48,q],b:[pf(),r(),1.2,0]})}continue}      // islands of cloud drifting in the chasms
+      if(z<.55){if(u<.55)P.push({s,a:[s,side*(12.4+r()*2.4),-.5-r()*2,2.4+r()*2.6],b:[pf(),r(),.3,0]});else if(u<.75)P.push({s,a:[s,side*(18+r()*26),8+r()*22,5+r()*8],b:[pf(),r(),1,0]});continue}
+      if(u<.60){P.push({s,a:[s,side*(W*(1.0+r()*.42)),.5+r()*1.7,2.6+r()*3.4],b:[pf(),r(),.4,0]})}
+      else if(u<.90){const q=5+r()*10;P.push({s,a:[s,side*(22+r()*60),q*.2+r()*q*.35,q],b:[pf(),r(),.8,0]})}
+      else P.push({s,a:[s,side*(15+r()*34),10+r()*18,3+r()*7],b:[pf(),r(),2,0]})}
+    // the broken edges of the land are soft
+    for(const[g0,g1]of c.gaps)for(const e of[g0+3,Math.min(c.N-9,g1)-3])for(let i=0;i<22;i++){const q=4+r()*6,s1=clamp(e+(r()*2-1)*5,1,c.N-4);P.push({s:s1,a:[s1,(r()*2-1)*48,c.gapAt(s1)-q*(.25+r()*1.1),q],b:[pf(),r(),.3,0]})}
+    // arches of cloud over the canyons, one to a beat
+    for(const m of c.moves)if(m.type==='arch'){const s0=c.s(m.t);if(inGap(s0)||s0<30||s0>c.N-40)continue;const R0=17+r()*3;for(let i=0;i<=13;i++){const an=Math.PI*(i/13),q=5.6+r()*3.4,s1=s0+(r()*2-1)*2.2;const x=Math.cos(an)*R0,h=Math.sin(an)*R0*.88+2.2;P.push({s:s1,a:[s1,x,Math.max(1,h-c.ground(s1,clamp(x,-14,14))*1),q],b:[pf(),r(),.25,0]})}}
     // towers and banks, kept clear of every other part of the run
     const pts=[];for(let i=0;i<c.N;i+=24)pts.push([c.pos[i*4],c.pos[i*4+1],c.pos[i*4+2]]);
     const clear=(x,y,z,R,top)=>pts.every(p=>{const d=Math.hypot(p[0]-x,p[2]-z);return d>R||p[1]>y+top*1.05});
     const f={};const put=(s,lat,dy,sz,kind)=>{c.frame(Math.min(s,c.N-3),f);const l=Math.hypot(f.R[0],f.R[2])||1,x=f.p[0]+f.R[0]/l*lat,z=f.p[2]+f.R[2]/l*lat,y=f.p[1]+dy;const w=sz*(kind<2?.86:.92),h=sz*(kind<2?1.8:.85);if(clear(x,y,z,w+70,h))F.push({s,a:[x,y,z,sz],b:[kind,r(),0,0]})};
     const L=c.len+2400;const last={};
-    for(let s=0;s<c.len;s+=46){const sd=r()<.5?-1:1;put(s,sd*(170+r()*420),-70-r()*60,60+r()*90,2+Math.floor(r()*2));if(r()<.5)put(s,-sd*(150+r()*260),-60-r()*40,40+r()*50,2+Math.floor(r()*2));if(r()<.6)put(s,sd*(300+r()*900),-150-r()*90,150+r()*230,Math.floor(r()*2));if(r()<.22)put(s,-sd*(190+r()*200),-110,90+r()*70,Math.floor(r()*2))}
+    for(let s=0;s<c.len;s+=62){const sd=r()<.5?-1:1;put(s,sd*(170+r()*420),-90-r()*70,60+r()*90,2+Math.floor(r()*2));if(r()<.5)put(s,-sd*(150+r()*260),-60-r()*40,40+r()*50,2+Math.floor(r()*2));if(r()<.6)put(s,sd*(300+r()*900),-150-r()*90,150+r()*230,Math.floor(r()*2));if(r()<.22)put(s,-sd*(190+r()*200),-110,90+r()*70,Math.floor(r()*2))}
     // beyond the finish the world goes on
     c.frame(c.N-3,f);for(let i=0;i<46;i++){const d=200+r()*2300,l=(r()*2-1)*1500;const x=f.p[0]+f.T[0]*d+f.R[0]*l,z=f.p[2]+f.T[2]*d+f.R[2]*l,k=r()<.5?Math.floor(r()*2):2+Math.floor(r()*2),sz=k<2?140+r()*260:80+r()*120;if(clear(x,f.p[1]-140,z,sz+70,sz*1.8))F.push({s:c.len+d,a:[x,f.p[1]-130-r()*90,z,sz],b:[k,r(),0,0]})}
     World.pack(this.puffs,P);World.pack(this.far,F)}
 
   // light dust that hangs in the air and turns into streaks with speed
-  streaks(){const N=420,g=new THREE.InstancedBufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array([-1,0,0,1,0,0,1,1,0,-1,1,0]),3));g.setIndex([0,1,2,0,2,3]);const a=new Float32Array(N*4),r=rng(3);for(let i=0;i<N;i++){const an=r()*Math.PI,R=5+r()*r()*34;a.set([r()*150,Math.cos(an)*R,1+Math.sin(an)*R*.75,r()],i*4)}g.setAttribute('aI',new THREE.InstancedBufferAttribute(a,4));g.instanceCount=N;
+  streaks(){const N=520,g=new THREE.InstancedBufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array([-1,0,0,1,0,0,1,1,0,-1,1,0]),3));g.setIndex([0,1,2,0,2,3]);const a=new Float32Array(N*4),r=rng(3);for(let i=0;i<N;i++){const an=r()*Math.PI,R=5+r()*r()*34;a.set([r()*150,Math.cos(an)*R,1+Math.sin(an)*R*.75,r()],i*4)}g.setAttribute('aI',new THREE.InstancedBufferAttribute(a,4));g.instanceCount=N;
     const m=new THREE.ShaderMaterial({uniforms:U,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,vertexShader:RAIL+`attribute vec4 aI;uniform float uSpeed;varying vec2 vQ;varying float vA;
-      void main(){float s=uSr-12.+mod(aI.x-uSr*(.96+.0*aI.w),150.);float x=aI.y+sin(uTime*.5+aI.w*30.)*.7,h=aI.z+sin(uTime*.7+aI.w*50.)*.5;float len=.05+uSpeed*uSpeed*2.6;vec4 sh=fx(tShape,s);h+=pipe(sh,vec4(0.),min(abs(x),14.));
+      void main(){float s=uSr-12.+mod(aI.x-uSr*(.96+.0*aI.w),150.);float x=aI.y+sin(uTime*.5+aI.w*30.)*.7,h=aI.z+sin(uTime*.7+aI.w*50.)*.5;float len=.05+uSpeed*uSpeed*5.5;vec4 sh=fx(tShape,s);h+=pipe(sh,vec4(0.),min(abs(x),14.));
         vec3 A=place(s,x,h),B=place(s+len,x,h);vec4 a=viewMatrix*vec4(A,1.),b=viewMatrix*vec4(B,1.);vec4 c=mix(a,b,position.y);vec2 d=b.xy/-b.z-a.xy/-a.z;vec2 n=normalize(vec2(-d.y,d.x)+1e-5);float w=.028+.012*aI.w;c.xy+=n*position.x*w;c.xy+=normalize(d+1e-5)*(position.y-.5)*w*2.;
         vQ=vec2(position.x,position.y*2.-1.);vA=smoothstep(140.,70.,-c.z)*smoothstep(1.,5.,-c.z)*(.35+.65*aI.w)*(.5+.5*uSpeed);gl_Position=c.z>-.4?vec4(2.):projectionMatrix*c;}`,
       fragmentShader:`varying vec2 vQ;varying float vA;void main(){float r=max(0.,1.-vQ.x*vQ.x)*smoothstep(1.,.2,abs(vQ.y));gl_FragColor=vec4(vec3(.62,.84,1.)*r*r*vA*.9,1.);}`});
@@ -169,12 +177,12 @@ export class World{
 // ---- the light of each part of the song
 const C=(...v)=>v;
 export const MOODS={
-  night:{zen:C(.004,.010,.042),mid:C(.014,.042,.145),hor:C(.075,.165,.36),sun:C(.46,.62,.88),shade:C(.006,.020,.078),sky:C(.026,.070,.215),stars:1,disc:.15},
-  blue:{zen:C(.006,.020,.080),mid:C(.024,.080,.25),hor:C(.17,.31,.55),sun:C(.78,.76,.78),shade:C(.009,.034,.125),sky:C(.046,.115,.32),stars:.8,disc:.165},
-  rise:{zen:C(.009,.030,.115),mid:C(.040,.120,.33),hor:C(.40,.46,.60),sun:C(1.05,.84,.66),shade:C(.013,.046,.165),sky:C(.066,.155,.39),stars:.5,disc:.18},
-  dawn:{zen:C(.008,.048,.20),mid:C(.036,.165,.48),hor:C(.40,.58,.86),sun:C(1.34,1.10,.84),shade:C(.015,.058,.205),sky:C(.080,.200,.47),stars:.25,disc:.20},
-  deep:{zen:C(.003,.012,.036),mid:C(.008,.050,.115),hor:C(.062,.225,.32),sun:C(.44,.76,.86),shade:C(.004,.026,.066),sky:C(.020,.090,.185),stars:1.3,disc:.19},
-  gold:{zen:C(.013,.050,.175),mid:C(.080,.180,.42),hor:C(.86,.66,.52),sun:C(1.62,1.14,.74),shade:C(.018,.056,.195),sky:C(.110,.200,.44),stars:.3,disc:.225}};
+  night:{zen:C(.004,.010,.042),mid:C(.014,.042,.145),hor:C(.075,.165,.36),sun:C(.46,.62,.88),shade:C(.006,.020,.078),sky:C(.026,.070,.215),stars:1,disc:0.210},
+  blue:{zen:C(.006,.020,.080),mid:C(.024,.080,.25),hor:C(.17,.31,.55),sun:C(.78,.76,.78),shade:C(.009,.034,.125),sky:C(.046,.115,.32),stars:.8,disc:0.231},
+  rise:{zen:C(.009,.030,.115),mid:C(.040,.120,.33),hor:C(.30,.36,.52),sun:C(1.02,.80,.62),shade:C(.013,.046,.165),sky:C(.066,.155,.39),stars:.5,disc:0.252},
+  dawn:{zen:C(.008,.048,.20),mid:C(.036,.165,.48),hor:C(.25,.43,.74),sun:C(1.28,1.05,.80),shade:C(.015,.058,.205),sky:C(.080,.200,.47),stars:.25,disc:0.280},
+  deep:{zen:C(.003,.012,.036),mid:C(.008,.050,.115),hor:C(.062,.225,.32),sun:C(.44,.76,.86),shade:C(.004,.026,.066),sky:C(.020,.090,.185),stars:1.3,disc:0.266},
+  gold:{zen:C(.013,.050,.175),mid:C(.080,.180,.42),hor:C(.60,.47,.42),sun:C(1.50,1.04,.66),shade:C(.018,.056,.195),sky:C(.110,.200,.44),stars:.3,disc:0.315}};
 export const moodOf=(kind,n)=>({intro:'night',verse:n>1?'rise':'blue',build:'rise',drop:n>1?'gold':'dawn',drop2:'gold',break:'deep',outro:'blue'}[kind]||'blue');
 export class Mood{constructor(){this.v=JSON.parse(JSON.stringify(MOODS.night))}
   go(name,k){const m=MOODS[name],v=this.v;for(const q of['zen','mid','hor','sun','shade','sky'])for(let i=0;i<3;i++)v[q][i]=lerp(v[q][i],m[q][i],k);v.stars=lerp(v.stars,m.stars,k);v.disc=lerp(v.disc,m.disc,k);this.apply()}

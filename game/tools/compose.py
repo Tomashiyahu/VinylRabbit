@@ -1,7 +1,8 @@
-# "First Light" — an original track written for the game. Two stems: the world (backing) and the melody the player plays (lead).
+# "First Light" (fast version, liquid drum and bass) — an original track written for the game. Harmony and melody move at 86, the drums run at 172.
+# Two stems: the world (backing) and the melody the player plays (lead).
 import numpy as np, json, subprocess, sys
 from scipy.signal import butter, sosfilt, fftconvolve
-SR=44100; BPM=114.0; B=60/BPM; BAR=4*B; NB=76; TAIL=4.0; LEADIN=0.9
+SR=44100; BPM=86.0; B=60/BPM; BAR=4*B; NB=63; TAIL=4.0; LEADIN=0.9
 N=int((NB*BAR+TAIL+LEADIN)*SR); rng=np.random.default_rng(5)
 mtof=lambda m:440*2**((m-69)/12)
 T=lambda bar,beat=0:LEADIN+(bar*4+beat)*B
@@ -31,7 +32,7 @@ def morph(x,env,lo,hi):  # brightness follows env: crossfade of four fixed low-p
     fs=np.geomspace(lo,hi,4); ys=[filt(x,'low',f,2) for f in fs]; e=np.clip(env,0,1)*3; i=np.clip(e.astype(int),0,2); fr=(e-i).astype(np.float32)
     o=np.zeros_like(x)
     for k in range(3):
-        m=i==k; o[:,m]=ys[k][:,m]*(1-fr[m])+ys[k+1][:,m]*fr[m]
+        m=i==k; o[...,m]=ys[k][...,m]*(1-fr[m])+ys[k+1][...,m]*fr[m]
     return o
 def bell(m,dur=1.2,I=2.2,r=2.0):
     n=int(dur*SR); t=np.arange(n)/SR; f=mtof(m); return (np.sin(2*np.pi*f*t+I*np.exp(-t*7)*np.sin(2*np.pi*f*r*t))*np.exp(-t*4.2/dur)*np.minimum(1,t/0.003)*0.5).astype(np.float32)
@@ -56,6 +57,12 @@ def snare(br=1.):
     n=int(.22*SR);t=np.arange(n)/SR; y=rng.standard_normal(n)*np.exp(-t*24)*0.7+np.sin(2*np.pi*(185+70*np.exp(-t*60))*t)*np.exp(-t*20)*0.6; return filt(y.astype(np.float32),'high',220,1)*br*0.6
 def hat(d=0.045,g=1):
     n=int(d*6*SR);t=np.arange(n)/SR; return filt(rng.standard_normal(n).astype(np.float32),'high',7800,2)*np.exp(-t/d).astype(np.float32)*0.36*g
+def kick2():
+    n=int(.26*SR);t=np.arange(n)/SR; f=52+150*np.exp(-t*46)+240*np.exp(-t*220); y=np.sin(2*np.pi*np.cumsum(f)/SR)*np.exp(-t*15); y+=0.3*rng.standard_normal(n)*np.exp(-t*520); return np.tanh(y*1.9).astype(np.float32)*.9
+def snare2(g=1.):
+    n=int(.26*SR);t=np.arange(n)/SR; y=(np.sin(2*np.pi*(196*t+.9*(1-np.exp(-t*70))))*np.exp(-t*26)*.75+np.sin(2*np.pi*331*t)*np.exp(-t*34)*.3).astype(np.float32); z=rng.standard_normal((2,n)).astype(np.float32); z=filt(z,'high',1500,1)*(np.exp(-t*21)*.62).astype(np.float32); return np.tanh((np.stack([y,y])+z)*1.5*g).astype(np.float32)*.62
+def shaker(d=.03): 
+    n=int(d*5*SR);t=np.arange(n)/SR; return (filt(rng.standard_normal(n).astype(np.float32),'band',[5200,12500],1)*np.minimum(1,t/.006)*np.exp(-t/d)).astype(np.float32)*.5
 def crash(d=2.6):
     n=int(d*1.6*SR);t=np.arange(n)/SR; return filt(rng.standard_normal((2,n)).astype(np.float32),'high',3600,1)*(np.exp(-t/d*3.2)).astype(np.float32)*0.30
 def riser(d):
@@ -67,7 +74,7 @@ def boom():
 # ---- harmony: G  A  Bm  F#m  (then G A Bm D) in D major
 CH=[[55,62,66,69,74],[57,61,64,69,76],[59,62,66,69,74],[54,61,64,69,73],[55,62,66,69,74],[57,61,64,69,76],[59,62,66,69,78],[50,62,66,69,74]]
 ROOT=[43,45,47,42,43,45,47,38]
-SEC=[('intro',0,8),('verse',8,16),('build',16,24),('drop',24,40),('break',40,48),('build',48,56),('drop2',56,72),('outro',72,76)]
+SEC=[('intro',0,4),('verse',4,12),('build',12,16),('drop',16,32),('break',32,40),('build',40,44),('drop2',44,60),('outro',60,63)]
 sec=lambda b:[s for s in SEC if s[1]<=b<s[2]][0]
 # ---- melody (beat, length in beats, midi) for 4-bar cells
 F5,E5,D5,C5,B4,A4,A5,G5,B5=78,76,74,73,71,69,81,79,83
@@ -85,13 +92,12 @@ INTRO=[[(0,1,D5),(2,1,A4)],[(0,1,C5),(2,1,A4)],[(0,1,D5),(1,1,F5),(2,1,E5)],[(0,
 mel=[]   # (time, dur s, midi, section)
 for b in range(NB):
     s,b0,b1=sec(b);k=b-b0
-    if s=='intro': c=INTRO[k%4] if k>=2 else []
+    if s=='intro': c=INTRO[k%4] if k>=1 else []
     elif s=='verse': c=VERSE[k%4]
     elif s=='build':
-        if k<4: c=[(i,1,[D5,E5,F5,A5][k%4] if i%2==0 else A4) for i in range(4)]
-        elif k<6: c=[(i*.5,.5,[D5,E5,F5,E5][i%4]+(0 if k==4 else 3)) for i in range(8)]
-        elif k==6: c=[(i*.5,.5,[A5,F5][i%2]) for i in range(8)]
-        else: c=[(0,2.0,B5)]
+        if k<2: c=[(i,1,[D5,E5][k%2] if i%2==0 else A4) for i in range(4)]
+        elif k==2: c=[(i*.5,.5,[F5,E5,D5,E5][i%4]+(0 if i<4 else 3)) for i in range(8)]
+        else: c=[(i*.5,.5,[A5,F5][i%2]) for i in range(4)]+[(2,2.0,B5)]
     elif s in('drop','drop2'):
         base=HOOKB if (k%8>=4 or (s=='drop2' and k>=8)) else HOOK; c=base[k%4]
     elif s=='break': c=BREAK[k%4]
@@ -110,14 +116,29 @@ for i,(t,d,m,s) in enumerate(mel):
     prev=m
 # ---- backing
 pads=buf();chords=buf();arp=buf();sub=buf();drums=buf();fx=buf();side=np.ones(N,np.float32)
-K,CL,SN,HA,HO=kick(),clap(),snare(),hat(),hat(.13)
+K,CL,SN,HA,HO=kick2(),clap(),snare2(),hat(.028),hat(.10);SH=shaker();GH=snare2(.6)
+def groove(b,lv,fill=False):  # two bars of drum and bass inside one slow bar; lv 0..1
+    for h in(0,1):
+        q=lambda x:T(b,h*2+x*.5)
+        for x in([0,2.5] if h==0 else [0,1.75,2.5]):
+            put(drums,K,q(x),.95*lv);duck(q(x),.55*lv,.075)
+        for x in(1,3): put(drums,SN,q(x),.98*lv);duck(q(x),.30*lv,.06)
+        for x,g in((1.75,.16),(2.25,.12),(3.75,.20)): put(drums,GH,q(x),g*lv,.1)
+        for i in range(16): put(drums,HA,q(i*.25+(.028 if i%2 else 0)),(.62 if i%4==2 else .30 if i%2==0 else .19)*lv,(-.25 if i%2 else .2))
+        for i in range(8): put(drums,SH,q(i*.5+.25),.30*lv,.35)
+        put(drums,HO,q(.5),.40*lv,-.1);put(drums,HO,q(2.5),.34*lv,-.1)
+    if fill:
+        for i,x in enumerate((2.5,2.75,3,3.25,3.5,3.625,3.75,3.875)): put(drums,SN,T(b,2+x*.5),(.30+.07*i)*lv,-.25+.07*i)
+def reese(m,d,bright):
+    n=int((d+.05)*SR);t=np.arange(n)/SR;f=mtof(m);y=saw(f*1.007,n,.1)+saw(f*.993,n,.6)+.6*saw(f*2.004,n,.3);y=morph(y,(.5+.5*np.sin(2*np.pi*t/(4*B)+m))*bright,170,1300);return np.tanh(y*.8)*adsr(n,.006,.8,.85,.03,d)
+
 def duck(t,depth,rel):
     i=int(t*SR);n=int(rel*3.2*SR);e=1-depth*np.exp(-np.arange(n)/SR/rel);j=min(N,i+n);side[i:j]=np.minimum(side[i:j],e[:j-i])
 STAB={0:[(0,.7),(.75,.7),(1.5,.45),(2.5,.45),(3,.9)],1:[(0,.7),(.75,.7),(1.5,.45),(2,.4),(2.75,.7),(3.5,.45)]}
 for b in range(NB):
     s,b0,b1=sec(b);k=b-b0;c=CH[b%8];r=ROOT[b%8];t0=T(b)
     # pad: always there, breathing
-    op={'intro':.25+.05*k,'verse':.35,'build':.4+.06*k,'drop':.45,'drop2':.55,'break':.42,'outro':.3}[s]
+    op={'intro':.30+.09*k,'verse':.35,'build':.4+.12*k,'drop':.45,'drop2':.55,'break':.42,'outro':.3}[s]
     for j,m in enumerate(c[1:]):
         x=supersaw(m,BAR,0.35,0.11,5); n=x.shape[1]; e=adsr(n,0.25,2,0.85,0.35,BAR); x=filt(x,'low',500+3400*op,2)*e; put(pads,x,t0,0.115*(1 if s not in('drop','drop2') else .7),0)
     if s in('drop','drop2'):
@@ -125,23 +146,17 @@ for b in range(NB):
             d=ln*B
             for m in c[1:]+([c[4]+12] if s=='drop2' else [c[2]+12]):
                 x=supersaw(m,d,0.07,0.17,7); n=x.shape[1]; tt=np.arange(n)/SR; x=morph(x,0.35+0.65*np.exp(-tt/0.28),900,11000)*adsr(n,.006,.5,.75,.07,d); put(chords,x,T(b,bt),0.195)
-        for i in range(8): put(sub,(np.sin(2*np.pi*mtof(r)*np.arange(int(.47*B*SR))/SR)*adsr(int(.47*B*SR),.004,.6,.8,.02,.42*B)*0.62).astype(np.float32),T(b,i*.5),0.86 if i%2 else 0.62)
-        n=int(BAR*SR);y=filt(saw(mtof(r+12),n)*.5+saw(mtof(r+12)*1.006,n,.4)*.5,'low',420,2);put(sub,y*adsr(n,.01,1,.9,.03,BAR*.97),t0,0.20)
-        for i in range(4): put(drums,K,T(b,i),0.92);duck(T(b,i),.80,.085)
-        for i in(1,3): put(drums,CL,T(b,i),0.95);put(drums,SN,T(b,i),0.42)
-        for i in range(4): put(drums,HO,T(b,i+.5),0.62,.15)
-        for i in range(16): put(drums,HA,T(b,i*.25),(.55 if i%4==2 else .30)*(1 if i%2==0 else .75),(-.3 if i%2 else .3))
-        if k%4==3:
-            for i in range(4): put(drums,SN,T(b,3+i*.25),.30+.10*i,-.2+.13*i)
+        for bt,ln,dm in ((0,.72,0),(.75,.45,0),(1.25,.70,0),(2,.45,0),(2.5,.45,12 if k%2 else 7),(3,.95,0)):
+            d=ln*B*.94;n=int((d+.04)*SR);put(sub,(np.sin(2*np.pi*mtof(r)*np.arange(n)/SR)*adsr(n,.004,.9,.9,.02,d)*.66).astype(np.float32),T(b,bt),.95)
+            put(sub,reese(r+dm,d,.75 if s=='drop' else 1.),T(b,bt),.20)
+        groove(b,1.0,k%4==3)
+        if s=='drop2':
+            for i in range(8): put(drums,hat(.22),T(b,i*.5),.20,.3)
         if k%8==0: put(fx,crash(),t0,.9)
         for i in range(16):
-            m=[c[1],c[2],c[3],c[4]][(i*3)%4]+12; put(arp,bell(m,.35,1.4),T(b,i*.25),.10 if s=='drop' else .15,.5*np.sin(i*1.3))
+            m=[c[1],c[2],c[3],c[4]][(i*3)%4]+12; put(arp,bell(m,.35,1.4),T(b,i*.25),.12 if s=='drop' else .17,.5*np.sin(i*1.3))
     if s=='verse':
-        for i in range(4): put(drums,filt(K,'low',900,1),T(b,i),.44);duck(T(b,i),.45,.10)
-        for i in range(8):
-            if i%2: put(drums,HA,T(b,i*.5),.40,.2)
-        if k>=4:
-            for i in(1,3): put(drums,CL,T(b,i),.42)
+        groove(b,.42 if k<4 else .60,k==7)
         n=int(BAR*SR);put(sub,(np.sin(2*np.pi*mtof(r)*np.arange(n)/SR)*adsr(n,.02,2,.9,.05,BAR*.95)*.5).astype(np.float32),t0,.46)
     if s in('intro','verse','break','build','outro'):
         den={'intro':8,'verse':8,'break':8,'build':16,'outro':4}[s]
@@ -149,19 +164,22 @@ for b in range(NB):
             m=(c[1:]+[c[2]+12,c[3]+12])[[0,2,1,3,4,2,5,3][i%8]]+(12 if s=='intro' else 0); g=.15 if s!='build' else .06+.013*k
             put(arp,bell(m,.6,1.3),T(b,i*4/den),g,.45*np.sin(i*2.1+b))
     if s=='build':
-        dv=[4,4,4,4,8,8,16,16][k]
+        dv=[8,8,16,32][k]
         for i in range(dv):
-            if k==7 and i>=8: continue
-            put(drums,SN,T(b,i*4/dv),.22+.075*k+.14*(i/dv),0)
-        if k<6:
-            for i in range(4): put(drums,K,T(b,i),.66);duck(T(b,i),.5,.09)
-        for i in range(4 if k<7 else 2):
+            if k==3 and i>=16: continue
+            put(drums,SN,T(b,i*4/dv),.12+.07*k+.16*(i/dv),0)
+        if k<3:
+            for i in range(8): put(drums,K,T(b,i*.5),.60);duck(T(b,i*.5),.45,.07)
+        for i in range(4 if k<3 else 2):
             for m in c[1:]:
-                x=supersaw(m,.40*B,.05,.15,5);n=x.shape[1];put(chords,filt(x,'low',700+900*k,2)*adsr(n,.005,.3,.6,.05,.4*B),T(b,i+.5),.085+.018*k)
-        if k==0: put(fx,riser(BAR*7.5),t0,1.0)
-        if k==7: put(fx,crash(1.4)[:,::-1][:, -int(2*B*SR):],T(b,2),.5)
+                x=supersaw(m,.40*B,.05,.15,5);n=x.shape[1];put(chords,filt(x,'low',900+1900*k,2)*adsr(n,.005,.3,.6,.05,.4*B),T(b,i+.5),.085+.036*k)
+        if k==0: put(fx,riser(BAR*3.5),t0,1.0)
+        if k==3: put(fx,crash(1.4)[:,::-1][:, -int(2*B*SR):],T(b,2),.5)
     if s=='drop' and k==0 or s=='drop2' and k==0: put(fx,boom(),t0,.9);put(fx,crash(3.4),t0,1.0)
     if s in('break','outro') and k==0: put(fx,boom(),t0,.7);put(fx,crash(3.2),t0,.7)
+    if s=='intro' and k>=1 or s=='break' and k>=4:
+        for i in range(16): put(drums,HA,T(b,i*.25),(.26 if i%4==2 else .13)*(1 if s=='intro' else 1.1),.25*(-1)**i)
+        for x in(0,1.25,2,3.25): put(drums,filt(K,'low',700,1),T(b,x),.34)
     if s=='break':
         n=int(BAR*SR);put(sub,(np.sin(2*np.pi*mtof(r)*np.arange(n)/SR)*adsr(n,.05,3,.9,.2,BAR*.9)*.4).astype(np.float32),t0,.8)
 def reverb(x,d,g,lo=350,hi=8000,pre=.018):
@@ -180,7 +198,7 @@ chords=chords+filt(chords,'high',3500,1)*.5
 bk+=filt(chords,'high',140,1)*S1+reverb(chords,1.8,.22)*S1
 bk+=arp*Sh+pingpong(arp,.75*B,.5,.45)+reverb(arp,2.6,.55)
 bk+=filt(sub,'low',900,1)*.80*(1-(1-side[None])*.92)
-bk+=drums+reverb(filt(drums,'high',700,1),1.1,.10)
+bk+=(drums+filt(drums,'high',2500,1)*.35)*1.22+reverb(filt(drums,'high',700,1),1.1,.12)
 bk+=fx+reverb(fx,3,.25)
 ld=filt(lead,'high',180,1);ld=ld+filt(ld,'high',3000,1)*.45;ld=ld+pingpong(ld,.75*B,.42,.24)+reverb(ld,2.4,.34);ld=ld*Sh
 mix=bk+ld*0.95;pk=np.percentile(np.abs(mix),99.95);g=1/pk*1.02
@@ -193,12 +211,21 @@ bk=bk*gr*fo;ld=ld*gr*fo;tot=bk+ld
 print('peak',np.abs(tot).max(),'rms dB',20*np.log10(np.sqrt((tot**2).mean())),'len',N/SR)
 for nm,x in(('backing',bk),('lead',ld)):
     p=subprocess.Popen(['ffmpeg','-y','-loglevel','error','-f','f32le','-ar',str(SR),'-ac','2','-i','-','-c:a','libmp3lame','-b:a','128k' if nm=='backing' else '80k','-write_xing','1',f'../assets/first-light-{nm}.mp3'],stdin=subprocess.PIPE);p.communicate(np.clip(x,-1,1).T.astype('<f4').tobytes())
-meta={'title':'First Light','bpm':BPM,'t0':LEADIN,'bars':NB,'dur':N/SR,'head':.9002,'sections':[{'name':s,'from':a,'to':b} for s,a,b in SEC],'melody':[[round(t,4),round(d,4),m] for t,d,m,s in mel]}
+_d=np.frombuffer(subprocess.run(['ffmpeg','-loglevel','error','-i','../assets/first-light-backing.mp3','-f','f32le','-ac','2','-ar',str(SR),'-'],capture_output=True).stdout,np.float32)[::2]
+HEAD=round(float(np.argmax(np.abs(_d)>.0025)/SR),5);print('head',HEAD)
+meta={'title':'First Light','bpm':BPM,'t0':LEADIN,'bars':NB,'dur':N/SR,'head':HEAD,'sections':[{'name':s,'from':a,'to':b} for s,a,b in SEC],'melody':[[round(t,4),round(d,4),m] for t,d,m,s in mel]}
 json.dump(meta,open('../assets/first-light.json','w'));tot.T.astype('<f4').tofile('/tmp/w/song.f32')
-rms=[20*np.log10(np.sqrt((tot[:,int(T(b)*SR):int(T(b+4)*SR)]**2).mean())+1e-9) for b in range(0,NB,4)];print([round(x,1) for x in rms])
+rms=[20*np.log10(np.sqrt((tot[:,int(T(b)*SR):int(T(b+4)*SR)]**2).mean())+1e-9) for b in range(0,NB,4)];print([round(float(x),1) for x in rms])
 
 from numpy.fft import rfft,rfftfreq
 def bands(x):
     X=np.abs(rfft(x*np.hanning(len(x))))**2;fr=rfftfreq(len(x),1/SR);e=[30,60,120,250,500,1000,2000,4000,8000,16000];v=[10*np.log10(X[(fr>=a)&(fr<b)].sum()+1e-9) for a,b in zip(e[:-1],e[1:])];return [round(q-max(v),1) for q in v]
-for nm,b in(('intro',2),('verse',10),('build',20),('drop',26),('break',42),('drop2',66)): 
+for nm,b in(('intro',0),('verse',6),('build',12),('drop',20),('break',34),('drop2',50)): 
     a,c=int(T(b)*SR),int(T(b+4)*SR);print(nm,'mix',bands(tot[0,a:c]),'lead/back dB',round(10*np.log10((ld[:,a:c]**2).mean()/(bk[:,a:c]**2).mean()),1))
+
+# how clearly the drums speak in the drop: energy right after each backbeat against the moment before it
+x=filt(tot.mean(0),'high',1500,2);r=[]
+for b in range(20,28):
+    for q in(.5,1.5,2.5,3.5):
+        i=int(T(b,q)*SR);r.append(10*np.log10((x[i:i+1800]**2).mean()/(x[i-2600:i-800]**2).mean()))
+print('snare over bed dB',round(float(np.median(r)),1))

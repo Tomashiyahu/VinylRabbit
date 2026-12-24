@@ -29,7 +29,7 @@ export class Flame{
     mk('mAV',`void main(){vec2 p=vUv,c=p-texture2D(V,p).xy*dt*tx+shift;gl_FragColor=vec4(texture2D(V,c).xy*inWin(c)*exp(-dt*.2)*edgeLife(p,3.),0.,1.);}`);
     mk('mAD',/*glsl*/`uniform vec4 sp[${NS}];void main(){vec2 p=vUv,v=texture2D(V,p).xy;vec2 c=p-v*dt*tx+shift-(p-ctr)*toward*dt;vec2 qi=p*vec2(A,1.);
         float a1=n3(vec3(qi*12.-tng*t*5.5,t*.9))*.5+.5,a2=n3(vec3(qi*28.-tng*t*9.,t*1.7))*.5+.5;float tn=a1*a1+a2*a2*.4;vec2 pw=p-vec2(tng.x/A,tng.y)*tn*.015;
-        float ew=inWin(c)*edgeLife(p,42.)*bodyLife(p);vec4 a=texture2D(D,c)*ew;vec2 o=dx*.75;vec4 m=(texture2D(M,pw+o)+texture2D(M,pw-o)+texture2D(M,pw+vec2(o.x,-o.y))+texture2D(M,pw-vec2(o.x,-o.y)))*.25*power;
+        float ew=inWin(c)*edgeLife(p,42.)*bodyLife(p);vec4 a=texture2D(D,c)*ew;vec2 o=dx*.75,sg=p-c;vec4 m=vec4(0.);for(int k=0;k<6;k++){vec2 z=pw-sg*(float(k)/5.);vec4 e=.5*(texture2D(M,z+o)+texture2D(M,z-o))*(1.-float(k)*.03);m=max(m,e);}m*=power;   // light keeps pouring between two pictures, so the flame has no ribs
         float kq=1./(toward*.28+1.),fl=smoothstep(ground-.05,ground+.015,p.y),burn=dt*(n3(vec3(qi*7.,t*.8))*.5+1.)*.16;
         float r=max(max(a.x*exp(-dt*(toward*.5+2.1))-burn,0.)*fl,m.x*(1.-tn*.1)*kq*kq*1.9),h=max(max(a.y*exp(-dt*(toward*.6+2.0))-burn*.8,0.)*fl,m.y*min(m.x,1.)*kq*1.25);
         vec2 cr=c-wind*dt*tx*.42;float rb=max(texture2D(D,cr).z*inWin(cr)*edgeLife(p,42.)*bodyLife(p)*exp(-dt*1.7)-burn*.5,0.)*fl;vec2 seg=(wind*.42+v)*dt*tx*vec2(A,1.);
@@ -50,13 +50,13 @@ export class Flame{
   // back: unit vector the run's wind blows toward; up: the rabbit's up
   update(dt,t,cam,rab,o){const u=this.u,r=this.r,V3=THREE.Vector3;dt=clamp(dt,1/240,1/30);u.dt.value=dt;u.t.value=t%600;
     if(this.dirty){r.setClearColor(0,0);for(const k of['v0','v1','p0','p1','d0','d1']){r.setRenderTarget(this[k]);r.clear()}this.dirty=false}
-    const scr=(p)=>{const q=p.clone().project(cam);return[q.x*.5+.5,q.y*.5+.5]};const c0=rab.pos.clone().addScaledVector(o.back,.5).addScaledVector(o.up,.45);const fw=cam.getWorldDirection(new V3());const dep=Math.max(1.2,c0.clone().sub(cam.position).dot(fw)),hy=UNITS*.5/(2*Math.tan(cam.fov*Math.PI/360)*dep),hx=hy*A/cam.aspect,wc=scr(c0);const W=this.view.uniforms;const ox=W.wc.value.x,oy=W.wc.value.y;W.wc.value.set(wc[0],wc[1]);W.wh.value.set(hx,hy);
-    if(this.init)u.shift.value.set(clamp((wc[0]-ox)/(2*hx),-.2,.2)*.34,clamp((wc[1]-oy)/(2*hy),-.2,.2)*.5);else u.shift.value.set(0,0);this.init=true;
+    const scr=(p)=>{const q=p.clone().project(cam);return[q.x*.5+.5,q.y*.5+.5]};const c0=(o.liq?rab.pos.clone().lerp(o.ctr,o.liq*.8):rab.pos.clone()).addScaledVector(o.back,.5).addScaledVector(o.up,.45);const fw=cam.getWorldDirection(new V3());const dep=Math.max(1.2,c0.clone().sub(cam.position).dot(fw)),hy=UNITS*.5/(2*Math.tan(cam.fov*Math.PI/360)*dep),hx=hy*A/cam.aspect,wc=scr(c0);const W=this.view.uniforms;const ox=W.wc.value.x,oy=W.wc.value.y;W.wc.value.set(wc[0],wc[1]);W.wh.value.set(hx,hy);
+    if(this.init){const dx=(wc[0]-ox)/(2*hx),dy=(wc[1]-oy)/(2*hy);u.shift.value.set(clamp(dx*.12,-.0035,.0035),clamp(dy*.12,-.0035,.0035));this.ix=(this.ix||0)+(clamp(dx/dt,-1.4,1.4)-(this.ix||0))*.25;this.iy=(this.iy||0)+(clamp(dy/dt,-1.4,1.4)-(this.iy||0))*.25}else u.shift.value.set(0,0);this.init=true;
     const uv=p=>{const s=scr(p);return[(s[0]-wc[0])/(2*hx)+.5,(s[1]-wc[1])/(2*hy)+.5]};
     this.cam.copy(cam);this.cam.setViewOffset(1000,1000,(wc[0]-hx)*1000,(1-wc[1]-hy)*1000,2*hx*1000,2*hy*1000);
-    const P=new V3();rab.pelvis.getWorldPosition(P);const ct=uv(P);u.ctr.value.set(...ct);const b=uv(P.clone().addScaledVector(o.back,1.85));const bx=b[0]-ct[0],by=b[1]-ct[1];const spd=clamp(o.speed/46,0,1.2),wk=Math.min(.32,spd*spd*.34);
+    const P=new V3();rab.pelvis.getWorldPosition(P);if(o.liq)P.lerp(o.ctr,o.liq);const ct=uv(P);u.ctr.value.set(...ct);const b=uv(P.clone().addScaledVector(o.back,1.85));const bx=b[0]-ct[0],by=b[1]-ct[1];const spd=clamp(o.speed/46,0,1.2),wk=Math.min(.32,spd*spd*.34);
     const tc=cam.position.clone().sub(P).normalize().dot(o.back);const kw=wk*15*(1-.25*tc*tc);u.wind.value.set(bx*this.sw*kw-(o.lat||0)*this.sw*.055,by*this.sh*kw);u.toward.value=Math.max(0,tc)*wk*2.6;u.flow.value.x-=bx*A*7.2*.05*o.speed*dt;u.flow.value.y-=by*7.2*.05*o.speed*dt;
-    const q=u.q.value;u.gust.value.set((120*Math.sin(t*.62)+75*Math.sin(t*1.71+1.3)+40*Math.sin(t*3.3+2))*q,(80+70*Math.sin(t*.47+.4)+45*Math.sin(t*2.05))*q);
+    const q=u.q.value;u.gust.value.set(-(this.ix||0)*85*q+(120*Math.sin(t*.62)+75*Math.sin(t*1.71+1.3)+40*Math.sin(t*3.3+2))*q,-(this.iy||0)*70*q+(80+70*Math.sin(t*.47+.4)+45*Math.sin(t*2.05))*q);
     const ix=bx*A-(o.lat||0)*.02,iy=by,l=Math.hypot(ix,iy)||1,k=1-.15*tc*tc;u.tng.value.set(ix/l*k*.85,iy/l*k*.85+.55);const wn=Math.min(1,wk/.32);let ax=ix/l*wn*1.1+.18*Math.sin(t*.7),ay=iy/l*wn*1.1+.8;const m=Math.hypot(ax,ay)||1,kk=Math.min(1,dt*5);u.ax.value.x+=(ax/m-u.ax.value.x)*kk;u.ax.value.y+=(ay/m-u.ax.value.y)*kk;
     const gp=uv(rab.pos.clone().addScaledVector(o.up,-(o.clear||0)-1.0));u.ground.value=gp[1]-Math.max(0,tc-.35)*4-.05;
     rab.spots.forEach((s,i)=>{s.b.getWorldPosition(P);const c=uv(P);let vx=s.prev?(c[0]-s.prev[0])/dt*this.sw:0,vy=s.prev?(c[1]-s.prev[1])/dt*this.sh:0;const mm=Math.hypot(vx,vy),lim=900*q;if(mm>lim){vx*=lim/mm;vy*=lim/mm}s.prev=c;u.sp.value[i].set(c[0],c[1],vx*.9,vy*.9);u.sr.value[i]=s.r*.55});

@@ -50,36 +50,23 @@ export async function analyze(x,sr,tick=()=>{}){
   const onsets=[],step=beat/4;for(let k=0;k*step+t0<dur-2;k++){const t=t0+k*step,pos=k%16;const s=near(env,t)*(pos%4===0?1.25:pos%2===0?1:0.62);
     if(s>thr)onsets.push({t,dur:step,str:s/thr+(pos===0?1.2:pos%8===0?0.7:pos%4===0?0.45:pos%2===0?0.2:0),pitch:0,pos});if(k%160===0)await pause()}
   for(let i=0;i<onsets.length;i++){onsets[i].dur=(onsets[i+1]?.t??dur)-onsets[i].t;onsets[i].pitch=pitchAt(onsets[i].t);if(i%60===0){tick(0.8+0.2*i/onsets.length);await pause()}}
-  tick(1);return{bpm:60/beat,beat,t0,bars,dur,sections,onsets};
+  tick(1);if(60/beat>132){const h=x=>Math.round(x/2);sections.forEach(q=>{q.from=h(q.from);q.to=h(q.to)});return{bpm:30/beat,beat:beat*2,t0,bars:h(bars),dur,sections:sections.filter(q=>q.to>q.from),onsets}}
+  return{bpm:60/beat,beat,t0,bars,dur,sections,onsets};
 }
 // loudness curves for the picture (bass thump, overall level) at 60 per second
 export function envelopes(x,sr){const n=Math.floor(x.length/sr*60),h=sr/60,b=new Float32Array(n),a=new Float32Array(n);let l1=0,l2=0;const k=1-Math.exp(-2*Math.PI*120/sr);let mb=1e-6,ma=1e-6;
   for(let i=0;i<n;i++){let s=0,q=0;const j0=Math.floor(i*h),j1=Math.floor((i+1)*h);for(let j=j0;j<j1;j++){const v=x[j];l1+=(v-l1)*k;l2+=(l1-l2)*k;s+=l2*l2;q+=v*v}b[i]=Math.sqrt(s/(j1-j0));a[i]=Math.sqrt(q/(j1-j0));mb=Math.max(mb,b[i]);ma=Math.max(ma,a[i])}
   for(let i=0;i<n;i++){b[i]/=mb;a[i]/=ma}return{bass:b,all:a}}
 
-// ---- the chart. Lanes are 4.2 m apart; every orb sits one lane to the left or right of the one before it, or above it.
-export const STEP=4.2,HITW=0.16,EARLY=0.36;
-const GAP={easy:1.45,normal:0.72,hard:0.47};
-export function makeChart(song,moves,diff='normal',step=STEP){
-  const B=song.beat,r=rng(77),notes=[];const secAt=t=>{const b=(t-song.t0)/(4*B);return song.sections.find(s=>b>=s.from-1e-3&&b<s.to-1e-3)||song.sections[song.sections.length-1]};
-  const pos=t=>Math.round((t-song.t0)/B*4);           // sixteenth index
-  const cand=song.onsets.map(o=>{const p=pos(o.t),q=((p%16)+16)%16,s=secAt(o.t);return{t:song.t0+p*B/4,dur:o.dur,pitch:o.pitch,k:s.kind,w:(o.str||1)+(q===0?1:q===8?0.7:q%4===0?0.5:q%2===0?0.25:0)+Math.min(1,o.dur/B)*0.5}}).filter(o=>o.t>song.t0+(diff==='easy'?3:2)*B&&o.t<song.dur-2.2);
-  // launches: the lip of every kicker asks for a leap
-  const ups=moves.filter(m=>m.type==='kick'&&!m.free).map(m=>({t:m.t,up:true,air:m.air,w:99,dur:B,pitch:0,k:secAt(m.t).kind}));
-  const min={intro:1.2,break:1.3,outro:1.6,verse:1.0,build:0.95,drop:1,drop2:0.95};
-  const picked=[...ups];const ok=(t,g)=>picked.every(p=>Math.abs(p.t-t)>=(p.up?Math.max(g,0.74*B):g)-1e-3);
-  for(const c of[...cand].sort((a,b)=>b.w-a.w)){const g=GAP[diff]*B*(min[c.k]||1);if(ok(c.t,g*0.999))picked.push(c)}
-  picked.sort((a,b)=>a.t-b.t);
-  let lane=0,lastP=74,dir=1,run=0;
-  for(let i=0;i<picked.length;i++){const c=picked[i],nx=picked[i+1]?picked[i+1].t:c.t+9;
-    if(c.up){notes.push({t:c.t,d:0,lane,x:lane*step,hold:0,air:c.air});continue}
-    let d=c.pitch>lastP?1:c.pitch<lastP?-1:(run>=1?-dir:dir);if(run>=(diff==='hard'?3:2)&&r()<0.8)d=-dir;
-    if(lane+d>2||lane+d<-2)d=-d;run=d===dir?run+1:0;dir=d;lane+=d;lastP=c.pitch;
-    let hold=0;const room=nx-c.t-0.34*B-(picked[i+1]?.up?0.4*B:0),want=Math.min(c.dur,room);
-    if(want>=1.35*B&&c.dur>=1.4*B)hold=Math.min(want,4*B);
-    notes.push({t:c.t,d,lane,x:lane*step,hold,amp:hold?(lane>0?-1:lane<0?1:-d)*(hold>1.9*B?4.6:3.4)*step/STEP:0,wave:hold>1.9*B?1:0.5})}
-  notes.forEach((n,i)=>{n.i=i;const p=notes[i-1];n.step=step;n.link=p&&n.t-(p.t+p.hold)<1.6*B});
-  return notes;
-}
-// lateral path of a long note, u = 0…1 along it
-export const holdX=(n,u)=>n.x+n.amp*Math.sin(Math.PI*2*n.wave*u)*(n.wave===1?0.8:1);
+// ---- the chart. Every orb lies one slide to the left or right of the one before it. That is all there is to read.
+export const STEP=5.0,REACH=.36,LATE=.17;
+export function makeChart(song,moves){
+  const B=song.beat,r=rng(77),pos=t=>Math.round((t-song.t0)/B*8),secAt=t=>{const b=(t-song.t0)/(4*B);return song.sections.find(s=>b>=s.from-1e-3&&b<s.to-1e-3)||song.sections[song.sections.length-1]};
+  const kicks=moves.filter(m=>m.type==='kick'),flight=t=>kicks.find(m=>t>m.t+.05&&t<m.t+m.air*B-.12);
+  const C=song.onsets.map(o=>{const p=pos(o.t),q=((p%32)+32)%32,t=song.t0+p*B/8;return{t,dur:o.dur,pitch:o.pitch,k:secAt(t).kind,fl:flight(t),w:(o.str||1)+(q===0?1:q%16===0?.7:q%8===0?.5:q%4===0?.25:0)+Math.min(1,o.dur/B)*.5}}).filter(o=>o.t>song.t0+1.6&&o.t<song.dur-(song.tail||3.2));
+  // three layers of density: the first is always there, the others appear while you are flying high
+  const lay=[[1.30,.70],[.86,.52],[.60,.42]],slow={intro:1.35,break:1.25,outro:1.5},P=[];
+  lay.forEach(([g,f],i)=>{for(const c of[...C].sort((a,b)=>b.w-a.w)){if(c.tier)continue;const G=(c.fl?f:g)*(slow[c.k]||1);if(P.every(p=>Math.abs(p.t-c.t)>=G-.012)){c.tier=i+1;P.push(c)}}});
+  P.sort((a,b)=>a.t-b.t);let last=74,dir=1,run=0;
+  return P.map((c,i)=>{let d=c.pitch>last?1:c.pitch<last?-1:-dir;if(c.fl)d=-dir;else if(run>=1&&d===dir&&r()<.7)d=-d;run=d===dir?run+1:0;dir=d;last=c.pitch;
+    return{i,t:c.t,d,tier:c.tier,air:!!c.fl,dur:c.dur,hy:c.fl?clamp((c.pitch-74)*.34,-2.2,3):clamp((c.pitch-72)*.12,0,1.1),st:0,x:null}})}
