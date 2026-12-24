@@ -17,7 +17,7 @@ export function planMoves(song){
     rush(b,f){set('wall',b,0,[15,.85]);set('pipe',b,0,3.2);set('pitch',b,0,-9*f);kick(b,0,1);kick(b,2,1.5);side=-side;turn(b,0,4,14)},
     hop(b,f){set('wall',b,0,[14,1.1]);set('pipe',b,0,3.6);set('pitch',b,0,-7*f);kick(b,0,2);set('pitch',b,.6,-19*f);set('pitch',b,2.2,-6*f);side=-side;turn(b,1,3,22)},
     // a canyon of cloud: tall walls close by, one hard swing each way, arches on the beat
-    canyon(b,f){set('wall',b,0,[11.5,1.75]);set('pipe',b,0,6.4);set('pitch',b,0,-12*f);side=-side;turn(b,0,2,44);side=-side;turn(b,2,2,40);M.push({type:'arch',t:T(b,1)},{type:'arch',t:T(b,2)},{type:'arch',t:T(b,3)});kick(b,2.25,1.25)},
+    canyon(b,f){set('wall',b,0,[11.5,1.75]);set('pipe',b,0,6.4);set('pitch',b,0,-12*f);side=-side;turn(b,0,2,44);side=-side;turn(b,2,2,40);{const sn=(song.events?.snare||[]).filter(q=>q[0]>T(b,.2)&&q[0]<T(b,3.9)&&q[1]>.5).map(q=>q[0]);for(const t of sn.length>1&&sn.length<7?sn:[T(b,1),T(b,2),T(b,3)])M.push({type:'arch',t})}kick(b,2.25,1.25)},
     // the land ends. The other side is far below
     leap(b,f,air=3){set('wall',b,0,[16,.9]);set('pipe',b,0,2.6);set('pitch',b,-1,-2);kick(b,0,air,{gap:true});set('pitch',b,.4,-27*f);set('pitch',b,air-.8,-9*f);side=-side;turn(b,.5,air,26)},
     // a road along the top of a ridge, with nothing on either side

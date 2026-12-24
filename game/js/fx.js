@@ -37,7 +37,17 @@ export class Fx{
       const m=new THREE.ShaderMaterial({uniforms:U,transparent:true,depthWrite:false,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,vertexShader:`attribute vec3 aT;varying vec3 vT;void main(){vT=aT;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}`,
         fragmentShader:N3+`varying vec3 vT;uniform float uTime;void main(){float x=abs(vT.x),g=exp(-x*x*6.)*smoothstep(1.,.7,x);float w=.65+.35*n3(vec3(vT.x*2.,vT.y*9.+uTime*2.,uTime));vec3 c=mix(vec3(.03,.16,.8),vec3(.35,.72,1.),vT.z*g)*g*w+vec3(.8,.95,1.)*exp(-x*x*60.)*vT.z*.7;gl_FragColor=vec4(c*vT.z*vT.z,1.);}`});
       this.trail=new THREE.Mesh(g,m);this.trail.frustumCulled=false;this.trail.renderOrder=10;this.g.add(this.trail);this.hist=[]}
+    { // the river: the melody as light flowing toward you along the way
+      const n=this.RN=132,g=new THREE.BufferGeometry();this.rp=new THREE.BufferAttribute(new Float32Array(n*2*3),3);this.rq=new THREE.BufferAttribute(new Float32Array(n*2*4),4);this.rp.setUsage(THREE.DynamicDrawUsage);this.rq.setUsage(THREE.DynamicDrawUsage);g.setAttribute('position',this.rp);g.setAttribute('aR',this.rq);const I=[];for(let i=0;i<n-1;i++){const a=i*2;I.push(a,a+1,a+2,a+1,a+3,a+2)}g.setIndex(I);
+      const m=new THREE.ShaderMaterial({uniforms:U,transparent:true,depthWrite:false,side:THREE.DoubleSide,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor,vertexShader:`attribute vec4 aR;varying vec4 vR;varying float vD;void main(){vR=aR;vec4 c=viewMatrix*vec4(position,1.);vD=-c.z;c.xyz*=.985;gl_Position=projectionMatrix*c;}`,
+        fragmentShader:N3+/*glsl*/`varying vec4 vR;varying float vD;uniform float uTime,uFlow,uSurf,uBeat;void main(){float x=abs(vR.x),e=vR.z,s=vR.y;float w=n3(vec3(vR.x*1.3,s*.16+uTime*2.2,uTime*.5)),w2=n3(vec3(vR.x*2.6,s*.42+uTime*5.,uTime*.8+4.));
+          float ed=smoothstep(1.,.35,x+w*.28);float ca=pow(1.-abs(w),5.)*.7+pow(1.-abs(w2),8.)*.6;float th=exp(-pow((vR.x+w*.35)*3.4,2.));
+          vec3 c=vec3(.02,.17,.85)*ed*(.30+.55*e)+vec3(.16,.52,1.)*ed*ca*(.35+.9*e)+vec3(.80,.94,1.)*th*(.12+.95*e*e)*(.75+.5*uSurf);c*=1.+.25*uBeat;
+          float a=vR.w*smoothstep(1.2,4.5,vD);gl_FragColor=vec4(c*a,ed*a*.30);}`});
+      this.riverMesh=new THREE.Mesh(g,m);this.riverMesh.frustumCulled=false;this.riverMesh.renderOrder=7;this.g.add(this.riverMesh)}
     this.sparks=[];this.bursts=[];this.dusts=[]}
+  // pts: [{l, r, s, e, a}] near to far
+  setRiver(pts){const P=this.rp.array,Q=this.rq.array,n=this.RN;this.riverMesh.visible=pts.length>2;if(pts.length<3)return;for(let i=0;i<n;i++){const q=pts[Math.min(i,pts.length-1)],k=i*6,j=i*8;P[k]=q.l.x;P[k+1]=q.l.y;P[k+2]=q.l.z;P[k+3]=q.r.x;P[k+4]=q.r.y;P[k+5]=q.r.z;Q[j]=-1;Q[j+4]=1;Q[j+1]=Q[j+5]=q.s;Q[j+2]=Q[j+6]=q.e;Q[j+3]=Q[j+7]=i>=pts.length?0:q.a}this.rp.needsUpdate=this.rq.needsUpdate=true}
   begin(){this.n=0;this.ns=0}
   dot(p,size,alpha,kind,z=0,w=0){if(this.n>=MAX||alpha<=.003)return;const i=this.n++*4;this.aP.array.set([p.x,p.y,p.z,size],i);this.aQ.array.set([alpha,kind,z,w],i)}
   strip(s0,x0,s1,x1,amp,wave,h0,h1,width,alpha,from,hold){if(this.ns>=MS)return;const i=this.ns++*4;this.sA.array.set([s0,x0,s1,x1],i);this.sB.array.set([amp,wave,h0,h1],i);this.sC.array.set([width,alpha,from,hold?1:0],i)}

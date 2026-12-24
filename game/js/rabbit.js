@@ -9,7 +9,7 @@ const FLIGHTS=[[.11,.5,.26],[.69,.9,.08]];
 const hopAt=ph=>{let y=0;for(const[a,b,h]of FLIGHTS)if(ph>a&&ph<b){const s=Math.sin(Math.PI*(ph-a)/(b-a));y+=h*s*s}return y};
 export const N3=/*glsl*/`
 vec3 h33(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);return fract((p.xxy+p.yxx)*p.zyx)*2.-1.;}
-float n3(vec3 p){vec3 i=floor(p),f=fract(p),u=f*f*(3.-2.*f);return 1.35*mix(mix(mix(dot(h33(i),f),dot(h33(i+vec3(1,0,0)),f-vec3(1,0,0)),u.x),mix(dot(h33(i+vec3(0,1,0)),f-vec3(0,1,0)),dot(h33(i+vec3(1,1,0)),f-vec3(1,1,0)),u.x),u.y),mix(mix(dot(h33(i+vec3(0,0,1)),f-vec3(0,0,1)),dot(h33(i+vec3(1,0,1)),f-vec3(1,0,1)),u.x),mix(dot(h33(i+vec3(0,1,1)),f-vec3(0,1,1)),dot(h33(i+vec3(1,1,1)),f-vec3(1,1,1)),u.x),u.y),u.z);}
+float n3(vec3 p){vec3 i=floor(p),f=fract(p),u=f*f*(3.-2.*f);return clamp(1.35*mix(mix(mix(dot(h33(i),f),dot(h33(i+vec3(1,0,0)),f-vec3(1,0,0)),u.x),mix(dot(h33(i+vec3(0,1,0)),f-vec3(0,1,0)),dot(h33(i+vec3(1,1,0)),f-vec3(1,1,0)),u.x),u.y),mix(mix(dot(h33(i+vec3(0,0,1)),f-vec3(0,0,1)),dot(h33(i+vec3(1,0,1)),f-vec3(1,0,1)),u.x),mix(dot(h33(i+vec3(0,1,1)),f-vec3(0,1,1)),dot(h33(i+vec3(1,1,1)),f-vec3(1,1,1)),u.x),u.y),u.z),-1.,1.);}
 `;
 const VS=/*glsl*/`#include <skinning_pars_vertex>
 uniform vec3 uPath[14];uniform vec3 uUp,uB0,uB1;uniform float uLiq,uTime,uGirth;varying vec3 vN,vP,vG;varying vec2 vUv;varying float vM,vA;
@@ -93,7 +93,7 @@ export class Rabbit{
     const hop=hopAt(ph)*1.15*run*(1-(st.lope||0)*.6);this.hop=hop;const {R:Rx,U:Uy,T}=st;
     const S=SCALE,sq=1-.10*landing;
     _q.setFromRotationMatrix(this.M.makeBasis(new THREE.Vector3(...Rx),new THREE.Vector3(...Uy),new THREE.Vector3(-T[0],-T[1],-T[2])));
-    _q2.setFromEuler(new THREE.Euler(this.pitch,this.yaw,this.roll+(st.spin||0),'YXZ'));_q.multiply(_q2);_q3.setFromAxisAngle(_v.set(0,1,0),-Math.PI/2);_q.multiply(_q3);
+    _q2.setFromEuler(new THREE.Euler(this.pitch,this.yaw,this.roll+(st.spin||0)+(st.bank||0),'YXZ'));_q.multiply(_q2);_q3.setFromAxisAngle(_v.set(0,1,0),-Math.PI/2);_q.multiply(_q3);
     const hh=st.h+hop+FOOT*S;this.pos.set(Rx[0]*st.x+Uy[0]*hh,Rx[1]*st.x+Uy[1]*hh,Rx[2]*st.x+Uy[2]*hh);if(st.off)this.pos.add(st.off);if(st.lunge)this.pos.addScaledVector(_v.set(T[0],T[1],T[2]),st.lunge);
     this.root.matrix.compose(this.pos,_q,_v.set(S*(1+.05*landing),S*sq,S*(1+.05*landing)));this.root.matrixWorldNeedsUpdate=true;this.root.updateMatrixWorld(true);
     this.earPhysics(dt,st);this.root.updateMatrixWorld(true);this.sm.matrix.copy(this.mesh.matrixWorld);this.sm.matrixWorldNeedsUpdate=true;
