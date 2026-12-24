@@ -1,0 +1,90 @@
+// The rabbit: a body of light on the original rig, with ears that swing on real springs.
+import*as THREE from'three';
+import{GLTFLoader}from'../lib/GLTFLoader.js';
+import{U,NOISE,loadImage,tex}from'./world.js';
+import{clamp,lerp,smooth}from'./song.js';
+export const SCALE=7.4,FOOT=.149;
+// where in the stride the paws are down and how high the body swells between
+const FLIGHTS=[[.11,.5,.26],[.69,.9,.08]];
+const hopAt=ph=>{let y=0;for(const[a,b,h]of FLIGHTS)if(ph>a&&ph<b){const s=Math.sin(Math.PI*(ph-a)/(b-a));y+=h*s*s}return y};
+export const N3=/*glsl*/`
+vec3 h33(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);return fract((p.xxy+p.yxx)*p.zyx)*2.-1.;}
+float n3(vec3 p){vec3 i=floor(p),f=fract(p),u=f*f*(3.-2.*f);return 1.35*mix(mix(mix(dot(h33(i),f),dot(h33(i+vec3(1,0,0)),f-vec3(1,0,0)),u.x),mix(dot(h33(i+vec3(0,1,0)),f-vec3(0,1,0)),dot(h33(i+vec3(1,1,0)),f-vec3(1,1,0)),u.x),u.y),mix(mix(dot(h33(i+vec3(0,0,1)),f-vec3(0,0,1)),dot(h33(i+vec3(1,0,1)),f-vec3(1,0,1)),u.x),mix(dot(h33(i+vec3(0,1,1)),f-vec3(0,1,1)),dot(h33(i+vec3(1,1,1)),f-vec3(1,1,1)),u.x),u.y),u.z);}
+`;
+const VS=/*glsl*/`#include <skinning_pars_vertex>
+uniform float uMorph,uStretch;varying vec3 vN,vP,vG;varying vec2 vUv;
+void main(){vUv=uv;vG=position;vec3 C=vec3(0.,-.03,0.);vec3 p0=mix(position,C+normalize(position-C)*.088*vec3(1.+uStretch*.8,1.-uStretch*.25,1.-uStretch*.25),uMorph);vec3 n0=normalize(mix(normal,normalize(position-C),uMorph));
+#include <skinbase_vertex>
+vec3 transformed=p0;vec3 objectNormal=n0;
+#include <skinnormal_vertex>
+#include <skinning_vertex>
+vec4 w=modelMatrix*vec4(transformed,1.);vP=w.xyz;vN=normalize(mat3(modelMatrix)*objectNormal);gl_Position=projectionMatrix*viewMatrix*w;}`;
+const _q=new THREE.Quaternion(),_q2=new THREE.Quaternion(),_q3=new THREE.Quaternion(),_v=new THREE.Vector3(),_a=new THREE.Quaternion(),_b=new THREE.Quaternion();
+export class Rabbit{
+  async load(base){
+    const r=await(await fetch(base+'rabbit.json')).json();
+    const pad=(u,v)=>{const n=(4-u.length%4)%4;if(!n)return u;const o=new Uint8Array(u.length+n).fill(v);o.set(u);return o};
+    const js=pad(new TextEncoder().encode(JSON.stringify(r.gltf)),0x20),s=atob(r.bin);let bin=new Uint8Array(s.length);for(let i=0;i<s.length;i++)bin[i]=s.charCodeAt(i);bin=pad(bin,0);
+    const buf=new ArrayBuffer(28+js.length+bin.length),dv=new DataView(buf),u8=new Uint8Array(buf);dv.setUint32(0,0x46546C67,true);dv.setUint32(4,2,true);dv.setUint32(8,buf.byteLength,true);dv.setUint32(12,js.length,true);dv.setUint32(16,0x4E4F534A,true);u8.set(js,20);const o=20+js.length;dv.setUint32(o,bin.length,true);dv.setUint32(o+4,0x004E4942,true);u8.set(bin,o+8);
+    const gltf=await new Promise((res,rej)=>new GLTFLoader().parse(buf,'',res,rej));this.gltf=gltf;
+    const fur=tex(await loadImage(base+'fur.jpg'),{an:4});
+    this.root=new THREE.Group();this.root.matrixAutoUpdate=false;this.root.add(gltf.scene);let mesh;gltf.scene.traverse(q=>{if(q.isSkinnedMesh)mesh=q});this.mesh=mesh;mesh.frustumCulled=false;mesh.geometry.computeBoundingBox();const bb=mesh.geometry.boundingBox;
+    this.u={uMorph:{value:0},uStretch:{value:0},tFur:{value:fur},uTime:U.uTime,uLight:{value:1},uGain:{value:1},uB0:{value:bb.min.clone()},uB1:{value:bb.max.clone()},uFlow:U.uFlow,uLamp:{value:new THREE.Vector3(.35,.9,.3).normalize()},uBase:{value:new THREE.Vector4(0,1,0,0)}};
+    const SK={skinning:true};
+    mesh.material=new THREE.ShaderMaterial({uniforms:this.u,vertexShader:VS,fragmentShader:N3+/*glsl*/`uniform sampler2D tFur;uniform float uTime,uLight,uGain,uMorph,uFlow;uniform vec3 uLamp;varying vec3 vN,vP,vG;varying vec2 vUv;
+      void main(){vec3 n=normalize(vN),V=normalize(cameraPosition-vP);float fc=abs(dot(n,V)),core=pow(fc,1.6),rim=1.-fc;vec3 tx=pow(texture2D(tFur,vUv).rgb,vec3(1.6));float L=dot(texture2D(tFur,vUv).rgb,vec3(.3,.59,.11));
+        // the body of light: a white heart, blue where the form turns away, the light strokes of the real fur, dark eyes and seams
+        vec3 q=vG*vec3(9.,11.,11.)+vec3(uTime*2.6,-uTime*.6,0.);float vein=pow(1.-abs(n3(q)),9.)+pow(1.-abs(n3(q*2.3+5.)),12.)*.6;
+        float w=fwidth(fc)*1.3+1e-4;float sk=(1.-smoothstep(0.,w,abs(fc-.36)))+(1.-smoothstep(0.,w,abs(fc-.16)))*.7;sk=min(sk,1.)*(.75+vein*.6);
+        float fur=pow(smoothstep(.60,.95,L),1.4),ink=smoothstep(.32,.12,L)*(1.-uMorph);float top=smoothstep(-.6,.9,n.y);
+        float body=mix(.52+.48*fur,1.,uMorph);vec3 c=mix(vec3(.05,.22,.80),vec3(.50,.78,1.),smoothstep(.05,.85,core*.65+top*.4))*body*(.40+.45*core+.30*top);c+=vec3(1.,.99,.97)*pow(core,1.8)*(.12+.42*top)*body*mix(.9,1.2,uMorph);c+=vec3(.18,.52,1.)*pow(rim,2.3)*.6+vec3(.78,.93,1.)*pow(rim,5.)*.9;c+=vec3(.82,.96,1.)*sk*.07+vec3(.7,.95,1.)*vein*.07;
+        c=c*(1.-ink*.86)+vec3(.02,.05,.14)*ink;c*=uGain*(1.+.25*uFlow);
+        // the ordinary rabbit in the lamplit room
+        vec3 l=normalize(uLamp);float d=clamp(dot(n,l)*.62+.38,0.,1.);vec3 f=tx*(vec3(1.,.74,.48)*d*d*1.25+vec3(.05,.07,.13)*(1.-d)*1.2)+vec3(1.,.78,.55)*pow(rim,3.)*.35*smoothstep(-.3,.6,dot(n,l));
+        c=mix(f,c,smoothstep(0.,1.,uLight*1.5-.25+.35*n3(vG*6.+uTime*.3)));gl_FragColor=vec4(c,1.);}`});
+    // what the body pours into the flame: R = light, G = heat, B = outline
+    const mm=new THREE.ShaderMaterial({uniforms:this.u,vertexShader:VS,fragmentShader:N3+/*glsl*/`uniform float uTime;uniform vec3 uB0,uB1;uniform vec4 uBase;varying vec3 vN,vP,vG;varying vec2 vUv;
+      void main(){vec3 n=normalize(vN),V=normalize(cameraPosition-vP);float along=clamp((vG.x-uB0.x)/(uB1.x-uB0.x),0.,1.),top=clamp((vG.y-uB0.y)/(uB1.y-uB0.y),0.,1.);float front=1.-smoothstep(.2,.6,along),ears=smoothstep(.66,.86,top)*(1.-smoothstep(.3,.55,along));
+        float rim=smoothstep(.45,.95,1.-abs(dot(n,V)));float flick=n3(vG*vec3(4.5,5.5,5.5)+vec3(-uTime*2.4,uTime*.5,uTime*.3))*.5+.5;float ink=(.12+ears*.25)*(1.-front*.65)*(flick*.8+.5);
+        float pulse=smoothstep(.35,.75,n3(vG*vec3(4.5,5.2,5.2)+vec3(-uTime*3.2,uTime*1.4,0.))*.5+.5);float fil=pow(1.-abs(n3(vG*vec3(13.,17.,17.)+vec3(-uTime*4.5,uTime*2.2,uTime*.7))),4.);float rear=smoothstep(.4,.8,along);
+        float hg=dot(vP,uBase.xyz)-uBase.w;float emit=max(smoothstep(.7,1.7,hg)*(smoothstep(-.35,.35,dot(n,uBase.xyz))*.75+.25)*(1.-front*.45),rear*.95);float heat=(.5+rear*.45+ears*.15)*(pulse*.9+.25);
+        gl_FragColor=vec4(ink*(fil*.2+1.1)*(emit*.85+.15)+rim*.5*(emit*.6+.4),heat*(fil*.2+1.2)*emit+rim*.4*(emit*.7+.3),rim*(ears*.6+.7),1.);}`});
+    const sm=new THREE.SkinnedMesh(mesh.geometry,mm);sm.bind(mesh.skeleton,mesh.bindMatrix);sm.frustumCulled=false;sm.matrixAutoUpdate=false;this.sm=sm;this.maskScene=new THREE.Scene();this.maskScene.add(sm);
+    const mx=this.mixer=new THREE.AnimationMixer(gltf.scene);this.act={};this.dur={};for(const a of gltf.animations){const k=mx.clipAction(a);k.play();k.setEffectiveWeight(0);this.act[a.name]=k;this.dur[a.name]=a.duration}
+    const bone=n=>gltf.scene.getObjectByName(THREE.PropertyBinding.sanitizeNodeName(n));this.bone=bone;this.head=bone('head');this.chest=bone('chest');this.pelvis=bone('pelvis');this.spots=[['toe.L',.03],['toe.R',.03],['hand.L',.028],['hand.R',.028],['ear.04.L',.02],['ear.04.R',.02],['tail.02',.03],['head',.04],['pelvis',.05],['chest',.05]].map(([n,r])=>({b:bone(n),r,prev:null}));
+    const clip=gltf.animations.find(a=>a.name==='Run');
+    // how the head shakes over one stride (drives the ears)
+    const NA=64,PA=[],act=this.act.Run;act.setEffectiveWeight(1);for(let i=0;i<NA;i++){act.time=i/NA*clip.duration;mx.update(0);gltf.scene.updateMatrixWorld(true);PA.push(this.head.getWorldPosition(new THREE.Vector3()).toArray())}const hA=clip.duration/NA;this.headAcc=PA.map((p,i)=>{const a=PA[(i+NA-1)%NA],b=PA[(i+1)%NA];return[0,1,2].map(k=>(b[k]-2*p[k]+a[k])/(hA*hA))});
+    this.ears=['R','L'].map((sd,si)=>[1,2,3,4].map(i=>{const b=bone(`ear.0${i}.${sd}`),tr=clip.tracks.find(k=>k.name===b.name+'.quaternion');let q=[0,0,0,0];if(tr){const n=tr.values.length/4,ref=Array.from(tr.values.subarray(0,4));for(let k=0;k<n;k++){let a=Array.from(tr.values.subarray(k*4,k*4+4));if(a[0]*ref[0]+a[1]*ref[1]+a[2]*ref[2]+a[3]*ref[3]<0)a=a.map(v=>-v);q=q.map((v,j)=>v+a[j])}}else q=b.quaternion.toArray();
+      return{bone:b,rest:new THREE.Quaternion().fromArray(q).normalize(),w:2*Math.PI*[5.2,4.4,3.7,3.1][i-1]*(si?.9:1),z:[.28,.22,.18,.15][i-1]*(si?.92:1),p:0,pv:0,l:0,lv:0,gain:(1+.45*(i-1))*(si?1.08:1)}}));
+    this.gacc=[0,20,0];this.w={};this.pitch=0;this.roll=0;this.yaw=0;this.M=new THREE.Matrix4();this.pos=new THREE.Vector3();this.ph=0;return this}
+  weight(n,v,dt,k=12){const c=this.w[n]??0;this.w[n]=c+(v-c)*(1-Math.exp(-dt*k))}
+  // st: {R,U,T (rail frame), x,h, ph, rate, speed, vh, air, airT, airLeft, landT, landK, lat, spin, morph}
+  update(dt,st){
+    const w=this.w,fast=clamp((st.speed-26)/16,0,1),air=st.air?1:0,landing=Math.max(0,1-st.landT/.16)*(st.landK||0);
+    const turn=clamp(st.lat/9,-1,1)*(1-air*.6);
+    this.weight('Jump',st.air&&st.airT<.2?1:0,dt,24);this.weight('Glide',st.air&&st.airT>=.2?1:0,dt,11);this.weight('Land',landing>.05?1:0,dt,26);
+    const run=clamp(1-(w.Jump+w.Glide+w.Land),0,1),tl=Math.max(0,-turn),tr=Math.max(0,turn);this.tw=(this.tw||0)+(turn-(this.tw||0))*(1-Math.exp(-dt*16));const L=Math.max(0,-this.tw),R=Math.max(0,this.tw),st0=1-L-R;
+    const lope=st.lope||0;w.Lope=run*st0*lope;w.Sprint=run*st0*(1-lope)*fast;w.Run=run*st0*(1-lope)*(1-fast);w.TurnL=run*L;w.TurnR=run*R;
+    const ph=((st.ph%1)+1)%1;this.ph=ph;for(const n of['Run','Lope','Sprint','TurnL','TurnR'])this.act[n].time=ph*this.dur[n]*.9999;
+    this.act.Jump.time=clamp(st.airT/.42,0,.999)*this.dur.Jump;this.act.Glide.time=((st.t*.9)%1)*this.dur.Glide*.9999;this.act.Land.time=clamp(st.landT/.26,0,.999)*this.dur.Land;
+    let sum=0;for(const n in this.act)sum+=w[n]||0;for(const n in this.act)this.act[n].setEffectiveWeight((w[n]||0)/(sum||1));this.mixer.update(0);
+    // body attitude: nose follows the flight, body leans into the slide
+    const vp=st.air?Math.atan2(st.vh,Math.max(14,st.speed))*.85:Math.atan2(st.slope||0,1);this.pitch+=(vp-this.pitch)*(1-Math.exp(-dt*(st.air?7:16)));
+    this.roll+=(clamp(-st.lat*.045,-.75,.75)-this.roll)*(1-Math.exp(-dt*18));this.yaw+=(clamp(-st.lat*.03,-.6,.6)-this.yaw)*(1-Math.exp(-dt*16));
+    const hop=hopAt(ph)*1.15*run*(1-(st.lope||0)*.6);this.hop=hop;const {R:Rx,U:Uy,T}=st;
+    const S=SCALE,sq=1-.10*landing;
+    _q.setFromRotationMatrix(this.M.makeBasis(new THREE.Vector3(...Rx),new THREE.Vector3(...Uy),new THREE.Vector3(-T[0],-T[1],-T[2])));
+    _q2.setFromEuler(new THREE.Euler(this.pitch,this.yaw,this.roll+(st.spin||0),'YXZ'));_q.multiply(_q2);_q3.setFromAxisAngle(_v.set(0,1,0),-Math.PI/2);_q.multiply(_q3);
+    const hh=st.h+hop+FOOT*S;this.pos.set(Rx[0]*st.x+Uy[0]*hh,Rx[1]*st.x+Uy[1]*hh,Rx[2]*st.x+Uy[2]*hh);if(st.off)this.pos.add(st.off);
+    this.root.matrix.compose(this.pos,_q,_v.set(S*(1+.05*landing),S*sq,S*(1+.05*landing)));this.root.matrixWorldNeedsUpdate=true;this.root.updateMatrixWorld(true);
+    this.earPhysics(dt,st);this.root.updateMatrixWorld(true);this.sm.matrix.copy(this.mesh.matrixWorld);this.sm.matrixWorldNeedsUpdate=true;
+    this.u.uMorph.value=st.morph||0;this.u.uStretch.value=clamp(st.speed/50,0,1);const g=Uy[0]*(Rx[0]*st.x+Uy[0]*(st.h+hop))+Uy[1]*(Rx[1]*st.x+Uy[1]*(st.h+hop))+Uy[2]*(Rx[2]*st.x+Uy[2]*(st.h+hop));this.u.uBase.value.set(Uy[0],Uy[1],Uy[2],g+(st.off?st.off.y:0))}
+  earPhysics(dt,st){if(dt<=0)return;const A=[(st.lat-(this.pl??st.lat))/dt,(st.vh-(this.pv??st.vh))/dt,((this.ps??st.speed)-st.speed)/dt].map(v=>clamp(v,-120,120));this.pl=st.lat;this.pv=st.vh;this.ps=st.speed;   // right, up, back
+    A[1]+=20;const k=1-Math.exp(-dt/.05);this.gacc=this.gacc.map((v,i)=>v+(A[i]-v)*k);const G=this.gacc;   // model axes: +x is back, y up, z is right… the body faces −x
+    const gm=[G[2],G[1]-20,G[0]],N=this.headAcc.length,rate=st.rate*this.dur.Run,Sc=4*rate*rate*(st.air?0:1),n=6,h2=dt/n,lim=(x,m)=>m*Math.tanh(x/m),spd=st.speed*.62;
+    this.ears.forEach((ch,si)=>ch.forEach((e,i)=>{for(let s=0;s<n;s++){const u=st.ph-(st.air?0:dt*(n-s)/n*st.rate),ph=(((u%1)+1)%1)*N,j=Math.floor(ph),fr=ph-j,P=this.headAcc[j%N],Q=this.headAcc[(j+1)%N];const am=[0,1,2].map(c=>gm[c]+(P[c]+(Q[c]-P[c])*fr)*Sc*.55);
+        const fp=lim(.6*am[0]-.35*am[1],120),fl=-lim(am[2],90),tt=st.t-dt*(n-s)/n,wind=spd*spd*.1*(Math.sin(tt*(23+7*i)+si*2.1+i)+.6*Math.sin(tt*(37+5*i)+si*.7)),par=i?ch[i-1]:null;
+        const ap=e.gain*(fp+wind)*3-e.w*e.w*e.p-2*e.z*e.w*e.pv+(par?.5*(par.pv-e.pv)*e.w:0),al=e.gain*(fl*6+wind*1.2)-e.w*e.w*e.l-2*e.z*e.w*e.lv+(par?.5*(par.lv-e.lv)*e.w:0);e.pv+=ap*h2;e.p+=e.pv*h2;e.lv+=al*h2;e.l+=e.lv*h2}e.p=e.p>0?lim(e.p,.3):lim(e.p,.6);e.l=lim(e.l,.45)}));
+    this.root.getWorldQuaternion(_b).invert();for(const ch of this.ears)for(const e of ch){e.bone.parent.getWorldQuaternion(_q);_q.premultiply(_b).multiply(e.rest).invert();_a.setFromAxisAngle(_v.set(0,0,1).applyQuaternion(_q).normalize(),e.p);_q2.setFromAxisAngle(_v.set(1,0,0).applyQuaternion(_q).normalize(),e.l);e.bone.quaternion.copy(e.rest).multiply(_a).multiply(_q2);e.bone.updateMatrixWorld(true)}}
+}
