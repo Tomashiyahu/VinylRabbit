@@ -154,7 +154,7 @@ export class World{
         vec4 sh=fx(tShape,s);float a=abs(x);gl_Position=vec4(2.,2.,2.,1.);float ch=chasm(s,x);float far=(s-uSr)*uK;if(ch>.5||s<2.||s>uN-6.||(sh.z<.6&&a>11.))return;
         vec4 k=fx(tKick,s),bi=fx(tBio,s),q=normalize(fx(tQuat,s));vec3 T=qr(q,vec3(0,0,-1)),R=qr(q,vec3(1,0,0)),Up=qr(q,vec3(0,1,0));float g=land(sh,k,bi,s,x);float gw=grown(s,x);if(gw<.42)return;g*=gw*gw*(3.-2.*gw);float up1=smoothstep(.42,.92,gw);up1+=.35*sin(up1*3.14159);
         float bw=(s-uBloom.x)*uK-uBloom.y*150.,bz=smoothstep(8.,-30.,bw)*smoothstep(-4.,6.,(s-uBloom.x)*uK)*uBloom.z;vLt=bz*(.10+.9*exp(-bw*bw*.0016));   // the wave of flowers that a finished figure sends ahead
-        float id=position.z,pn=mix(.25,1.75,smoothstep(.36,.74,n2(vec2(s,x)*.12))),ex=r.y-(1.-pn*(.045+.03*bi.x+.045*uFlow+.13*bz)),fl=step(0.,ex);float lane=1.-smoothstep(sh.y*.42,sh.y*.95,a);float h=uH*(.55+.75*fract(r.x*5.3+id*.27))*mix(1.,.55,lane)*(1.+.35*bi.y)*smoothstep(uL-11.,uL*.66,s-uSr)*up1;
+        float id=position.z,pn=mix(.25,1.75,smoothstep(.36,.74,n2(vec2(s,x)*.12))),ex=r.y-(1.-pn*(.030+.022*bi.x+.022*uFlow+.085*bz)),fl=step(0.,ex);float lane=1.-smoothstep(sh.y*.42,sh.y*.95,a);float h=uH*(.55+.75*fract(r.x*5.3+id*.27))*mix(1.,.55,lane)*(1.+.35*bi.y)*smoothstep(uL-11.,uL*.66,s-uSr)*up1;
         float an=r.z*6.28+id*1.9;vec2 off=vec2(cos(an*1.7+r.w*9.),sin(an*1.7+r.w*9.))*(.10+.30*fract(r.w*3.+id*.37))*(uH/.6);vec3 root=place(s+off.y/uK,x+off.x,g-.03);
         float gu=gust(s,x,uTime);for(int i=0;i<3;i++){float dd=abs(s-uSr)+a*.35,z=(uKicks[i].x-dd/230.)/.07;gu+=uKicks[i].y*exp(-z*z)*.9;}
         vec2 lean=vec2(cos(an),sin(an))*.42+vec2(.55*gu,-.75*gu)+vec2(sin(uTime*5.+an*3.+s),cos(uTime*4.+an+s))*.06;vec3 away=root-uRab;float rd=length(away);float pu=smoothstep(4.2,.6,rd);lean+=vec2(dot(away,R),dot(away,T)-1.5)/(rd+.2)*pu*1.8;float bl=dot(lean,lean);
@@ -174,7 +174,7 @@ export class World{
   peakMesh(){const n=46,P=[],I=[];for(let j=0;j<=n;j++)for(let i=0;i<=n;i++)P.push(i/n*2-1,j/n*2-1,0);for(let j=0;j<n;j++)for(let i=0;i<n;i++){const a=j*(n+1)+i,b=a+1,c=a+n+1,d=c+1;I.push(a,c,b,b,c,d)}
     this.peaks=this.itemMesh(0,-6,/*glsl*/`varying vec3 vP,vN;varying vec4 vI,vB;varying vec2 vL;
       float ph(vec2 p,vec4 b,float R){float r=length(p*vec2(1.,1.+.35*b.w));float e=max(0.,1.-r);vec2 q=p*R/620.*1.15+b.yz;float t=textureLod(tT,q,1.2).r,t2=textureLod(tT,q*2.7+.3,1.2).r;float c=e*e*(1.6-.6*e);return c*(.62+.80*t)+e*(1.-e)*(t-.36)*1.25+e*smoothstep(0.,.3,e)*(t2-.37)*.22;}
-      void main(){int i=uEnd-gl_InstanceID;vec4 a=it(tIA,i),b=it(tIB,i);float R=a.w,H=b.x;vec2 p=position.xy;float e=.035;float h=ph(p,b,R),hx=ph(p+vec2(e,0.),b,R),hz=ph(p+vec2(0.,e),b,R);vec3 c=uK*(a.xyz-uCr);{float gw=smoothstep(0.,1.,(uForm.x*1.5-length(c.xz)*.55)/(uForm.y*2.2));c.y-=(1.-gw)*H*1.25;}vP=c+vec3(p.x*R,h*H-H*.06,p.y*R)*uK;vN=normalize(vec3(-(hx-h)*H/(e*R),1.,-(hz-h)*H/(e*R)));vI=vec4(h,H,R,b.w);vL=p*R/620.*1.15+b.yz;float sr=clamp(uSr+dot(a.xyz-uCr,a.xyz-uCr)*0.,0.,uN-2.);vB=fx(tBio,clamp(sr+length(a.xyz-uCr)*.6,0.,uN-2.));gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.);}`,TURF+'uniform sampler2D tG;\n'+SEA+/*glsl*/`
+      uniform sampler2D tSpec;void main(){int i=uEnd-gl_InstanceID;vec4 a=it(tIA,i),b=it(tIB,i);float R=a.w,H=b.x;{float eq=textureLod(tSpec,vec2(.02+.30*b.w,.5),0.).r;H*=1.+.15*eq*eq*uLevel;}vec2 p=position.xy;float e=.035;float h=ph(p,b,R),hx=ph(p+vec2(e,0.),b,R),hz=ph(p+vec2(0.,e),b,R);vec3 c=uK*(a.xyz-uCr);{float gw=smoothstep(0.,1.,(uForm.x*1.5-length(c.xz)*.55)/(uForm.y*2.2));c.y-=(1.-gw)*H*1.25;}vP=c+vec3(p.x*R,h*H-H*.06,p.y*R)*uK;vN=normalize(vec3(-(hx-h)*H/(e*R),1.,-(hz-h)*H/(e*R)));vI=vec4(h,H,R,b.w);vL=p*R/620.*1.15+b.yz;float sr=clamp(uSr+dot(a.xyz-uCr,a.xyz-uCr)*0.,0.,uN-2.);vB=fx(tBio,clamp(sr+length(a.xyz-uCr)*.6,0.,uN-2.));gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.);}`,TURF+'uniform sampler2D tG;\n'+SEA+/*glsl*/`
       varying vec3 vP,vN;varying vec4 vI,vB;varying vec2 vL;uniform sampler2D tT,tGrs;uniform float uTime;
       void main(){vec3 V=normalize(cameraPosition-vP);vec4 t=texture2D(tT,vL),t2=texture2D(tT,vL*2.7+.3);vec2 dn=(t.gb-textureLod(tT,vL,2.6).gb)*.50+(t2.gb-textureLod(tT,vL*2.7+.3,2.6).gb)*.30;float kk=vI.y/vI.z*.9;vec3 N=normalize(vN+vec3(-dn.x*kk,0.,-dn.y*kk));
         float g=texture2D(tGrs,vL*9.).r,g2=texture2D(tGrs,vL*31.).r;float v=clamp(.40+(t.a-.5)*1.9+(t2.a-.5)*1.2+(g-.72)*.7+(g2-.72)*.4,0.,1.);vec3 col=turf(vB,v,texture2D(tGrs,vL*4.).g);
@@ -188,8 +188,8 @@ export class World{
 
   treeMesh(){this.trees=this.itemMesh(0,6,/*glsl*/`varying vec2 vU,vQ;varying vec4 vI;varying vec3 vP,vF;uniform vec3 uSun;
     void main(){int i=uEnd-gl_InstanceID;vec4 a=it(tIA,i),b=it(tIB,i);float s=a.x,x=a.y;vec4 q=normalize(fx(tQuat,s)),sh=fx(tShape,s),k=fx(tKick,s),bi=fx(tBio,s);float g=(land(sh,k,bi,s,x)-chasm(s,x))*smoothstep(.0,1.,grown(s,x));vec3 Up=normalize(mix(qr(q,vec3(0,1,0)),vec3(0.,1.,0.),.55)),c=place(s,x,g+a.z);
-      vec3 f=normalize(c-cameraPosition),r=normalize(cross(f,Up));float t=position.y*.5+.5,sz=a.w;{float gw=grown(s,x);float up1=smoothstep(.55,1.,gw);sz*=up1*(1.+.18*sin(up1*3.14159));}float gu=gust(s,x,uTime);for(int j=0;j<3;j++){float dd=abs(s-uSr)+abs(x)*.35,z=(uKicks[j].x-dd/230.)/.09;gu+=uKicks[j].y*exp(-z*z)*.8;}
-      float va=b.x,cx=va>.5&&va<1.5?.356:.5;float fl=b.y>.5?1.:-1.;vec3 p=c+r*(position.x*.5+(.5-cx)*fl)*sz+Up*(t*sz-.05*sz)+r*(gu*.07+.014*sin(uTime*3.+s))*t*t*sz+Up*0.;
+      vec3 f=normalize(c-cameraPosition),r=normalize(cross(f,Up));float t=position.y*.5+.5,sz=a.w;{float gw=grown(s,x);float up1=smoothstep(.55,1.,gw);sz*=up1*(1.+.18*sin(up1*3.14159));}float gu=gust(s,x,uTime),kh=0.;for(int j=0;j<3;j++){float dd=abs(s-uSr)+abs(x)*.35,z=(uKicks[j].x-dd/230.)/.09;gu+=uKicks[j].y*exp(-z*z)*.8;float u=(uKicks[j].x-dd/260.)/.36;if(u>0.&&u<1.)kh=max(kh,sin(3.14159*pow(u,.7))*uKicks[j].y);}kh*=uLevel;
+      float va=b.x,cx=va>.5&&va<1.5?.356:.5;float fl=b.y>.5?1.:-1.;vec3 p=c+r*(position.x*.5+(.5-cx)*fl)*sz+Up*(t*sz*(1.+.13*kh)-.05*sz+kh*.05*sz)+r*(gu*.07+.014*sin(uTime*3.+s))*t*t*sz+Up*0.;
       vec2 u=vec2(position.x*fl*.5+.5,1.-t);u=clamp(u,.003,.997);vU=(vec2(mod(va,2.),floor(va*.5))+u)*.5;vQ=vec2(position.x,t);vP=p;float d=length(c-cameraPosition);vI=vec4(d,fract(a.x*.137+b.y),smoothstep(3.,9.,d)*smoothstep(520.,430.,s-uSr),b.z);
       vec3 grn=mix(vec3(.050,.135,.020),vec3(.13,.235,.035),b.z),pnk=mix(vec3(.88,.35,.49),vec3(.97,.60,.70),b.z),gld=b.z<.4?mix(vec3(.62,.10,.02),vec3(.80,.24,.03),b.z*2.5):mix(vec3(.85,.38,.04),vec3(.95,.62,.10),b.z*1.6-.6);
       float w=b.w;vF=w<.5?grn:w<1.5?pnk:gld;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,/*glsl*/`
@@ -224,9 +224,9 @@ export class World{
 
   puffMesh(){this.puffs=this.itemMesh(0,5,/*glsl*/`varying vec2 vU;varying vec4 vI;varying vec3 vP;varying float vHt,vId;
     void main(){int i=uEnd-gl_InstanceID;vec4 a=it(tIA,i),b=it(tIB,i);float s=a.x,x=a.y,z=a.w*smoothstep(.5,1.,grown(a.x,a.y));vec4 q=normalize(fx(tQuat,s)),sh=fx(tShape,s),k=fx(tKick,s),bi=fx(tBio,s);float ch=chasm(s,x),g=land(sh,k,bi,s,x)-ch;float dr=b.z*sin(uTime*.25+b.y*20.)*.6;
-      float hop=0.,dk=abs(s-uSr)+abs(x)*.35;for(int j=0;j<3;j++){float u=(uKicks[j].x-dk/290.)/.40;if(u>0.&&u<1.)hop=max(hop,sin(3.14159*u)*(1.-u*.4)*uKicks[j].y);}hop*=uLevel*smoothstep(9.,13.,abs(x));vId=fract(a.x*.1373+b.y);
-      vec3 c=uK*(fx(tPos,s).xyz-uCr)+qr(q,vec3(x+dr,g+a.z+hop*z*.62,0.));vec3 vc=(viewMatrix*vec4(c,1.)).xyz;vec3 Up=(viewMatrix*vec4(qr(q,vec3(0,1,0)),0.)).xyz,Rt=(viewMatrix*vec4(qr(q,vec3(1,0,0)),0.)).xyz;
-      vec2 uy=normalize(Up.xy+vec2(0.,1e-4));float rot=b.w;mat2 M=mat2(uy.y,-uy.x,uy.x,uy.y);vec2 o=M*(position.xy*vec2(1.-hop*.10,1.+hop*.16)*z*(1.+uBass*.05));vc.xy+=o;
+      float hop=0.,sq=0.,dk=abs(s-uSr)+abs(x)*.35;for(int j=0;j<3;j++){float u=(uKicks[j].x-dk/290.)/.42;if(u>0.&&u<1.)hop=max(hop,sin(3.14159*pow(u,.8))*uKicks[j].y);float e=(u-1.12)/.16;sq=max(sq,exp(-e*e)*uKicks[j].y);}{float sd=smoothstep(8.,12.,abs(x));hop*=uLevel*sd;sq*=uLevel*sd;}vId=fract(a.x*.1373+b.y);
+      vec3 c=uK*(fx(tPos,s).xyz-uCr)+qr(q,vec3(x+dr,g+a.z+hop*(1.2+z*.95),0.));vec3 vc=(viewMatrix*vec4(c,1.)).xyz;vec3 Up=(viewMatrix*vec4(qr(q,vec3(0,1,0)),0.)).xyz,Rt=(viewMatrix*vec4(qr(q,vec3(1,0,0)),0.)).xyz;
+      vec2 uy=normalize(Up.xy+vec2(0.,1e-4));float rot=b.w;mat2 M=mat2(uy.y,-uy.x,uy.x,uy.y);vec2 o=M*(position.xy*vec2(1.-hop*.18+sq*.20,1.+hop*.26-sq*.24)*z*(1.+uBass*.08));vc.xy+=o;
       vHt=a.z+dot(vec3(o,0.),Up)-(land(sh,k,bi,s,x+dot(vec3(o,0.),Rt)*.7)-ch-g);vU=atlasUV(b.x,position.xy,b.y>.5?1.:-1.);vP=(inverse(viewMatrix)*vec4(vc,1.)).xyz;vI=vec4(z,s,length(vc),b.z);gl_Position=projectionMatrix*vec4(vc,1.);}`,/*glsl*/`
     uniform sampler2D tCloud,tCloudA;varying vec2 vU;varying vec4 vI;varying vec3 vP;varying float vHt,vId;uniform float uBass;
     void main(){float al=texture2D(tCloudA,vU).r;al*=smoothstep(-.12*vI.x,.42*vI.x,vHt)*smoothstep(6.,17.,vI.z)*smoothstep(430.,330.,vI.z);if(al<.004)discard;vec3 t=texture2D(tCloud,vU).rgb;t=pow(t,vec3(1.25));
@@ -236,8 +236,8 @@ export class World{
       vec3 L=uRab-vP;c+=vec3(.36,.72,1.)*uRabI/(1.+dot(L,L)*.03)*(.35+.5*t.r)*.8;c+=mix(vec3(.25,.55,1.),uSunC,.35)*zap(vId)*t.b*al*.85+dropGlow(length(vP-cameraPosition))*(.3+.7*t.r);
       c=aerial(c,vP-cameraPosition,.0021)*(1.-uDim*.45);gl_FragColor=vec4(c*al,al);}`)}
 
-  farMesh(){this.far=this.itemMesh(0,-5,/*glsl*/`varying vec2 vU,vQ;varying float vD,vY,vId;varying vec3 vP;
-    void main(){int i=uEnd-gl_InstanceID;vec4 a=it(tIA,i),b=it(tIB,i);vec3 c=uK*(a.xyz-uCr);vec3 f=c-cameraPosition;vec3 r=normalize(cross(vec3(f.x,0.,f.z),vec3(0,1,0)));vec2 sz=vec2(a.w,a.w*(b.x>1.5?.5:1.))*uK;
+  farMesh(){this.far=this.itemMesh(0,-5,/*glsl*/`uniform sampler2D tSpec;varying vec2 vU,vQ;varying float vD,vY,vId;varying vec3 vP;
+    void main(){int i=uEnd-gl_InstanceID;vec4 a=it(tIA,i),b=it(tIB,i);vec3 c=uK*(a.xyz-uCr);vec3 f=c-cameraPosition;vec3 r=normalize(cross(vec3(f.x,0.,f.z),vec3(0,1,0)));vec2 sz=vec2(a.w,a.w*(b.x>1.5?.5:1.))*uK;{float eq=textureLod(tSpec,vec2(.03+.72*fract(a.x*.0713+a.z*.0371+b.y),.5),0.).r;sz.y*=1.+(b.x>1.5?.55:.34)*eq*eq*uLevel;}
       vec3 p=c+r*position.x*sz.x+vec3(0,1,0)*(position.y*.5+.5)*2.*sz.y;vU=atlasUV(b.x,position.xy,b.y>.5?1.:-1.);vP=p;vD=length(f);vY=position.y*.5+.5;vQ=position.xy;vId=fract(a.x*.0713+a.z*.0371+b.y);gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,/*glsl*/`
     uniform sampler2D tCloud,tCloudA;varying vec2 vU,vQ;varying float vD,vY,vId;varying vec3 vP;uniform float uBass,uBuild;
     void main(){float al=texture2D(tCloudA,vU).r*smoothstep(0.,.16,vY);al*=smoothstep(3000.,2400.,vD)*smoothstep(90.,190.,vD);if(al<.004)discard;vec3 t=pow(texture2D(tCloud,vU).rgb,vec3(1.3));vec3 rd=normalize(vP-cameraPosition);float mu=max(dot(rd,uSun),0.);float fs=pow(mu,4.);
@@ -251,8 +251,13 @@ export class World{
   scatter(c){const r=rng(21),P=[],F=[],E=[],M=[],a=[0,0,0,0],bi=[0,0,0,0];
     const inGap=(s,m=0)=>{for(const q of[s-m,s,s+m])if(c.pos[clamp(Math.floor(q),0,c.N-1)*4+3]>1)return true;return false},pf=()=>4+Math.floor(r()*4);
     // ---- trees. Blossom stands close to the way, sometimes on both sides like a street; in the meadow a few old ones keep watch
-    const tree=(s,x,sz)=>{const b=c.get4(c.bio,s,bi),W=c.get4(c.shape,s,a)[1];if(a[2]<.75||inGap(s,12)||Math.abs(x)<W*.98+sz*.10||s<14||s>c.N-60)return;const w=r()<b[0]?1:r()<b[1]?2:0;E.push({s,a:[s,x,-.12*sz,sz],b:[Math.floor(r()*4),r(),r(),w],x,sz,w})};
-    const street=[];for(const m of c.moves)if(m.type==='wall'&&m.v[1]>1.5)street.push([c.s(m.t),c.s(m.t+3.6*c.song.beat)]);
+    const tree=(s,x,sz)=>{const b=c.get4(c.bio,s,bi),W=c.get4(c.shape,s,a)[1];if(a[2]<.75||c.standAt(s)>.12||inGap(s,12)||Math.abs(x)<W*.98+sz*.10||s<14||s>c.N-60)return;const w=r()<b[0]?1:r()<b[1]?2:0;E.push({s,a:[s,x,-.12*sz,sz],b:[Math.floor(r()*4),r(),r(),w],x,sz,w})};
+    const street=[];for(const m of c.plan.keys)if(m.type==='wall'&&m.v[1]>1.5)street.push([c.s(m.t),c.s(m.t+3.6*c.song.beat)]);
+    // the measure of the song stands beside the way: a small cloud on either side for every beat, a pair of trees where a bar begins
+    {const B=c.song.beat;for(let q=0;c.song.t0+q*B<c.end0-.2;q++){const t=c.song.t0+q*B,s=c.s(t),one=q%4===0,f=c.flightAt(t);c.get4(c.shape,s,a);const W=a[1],up=c.standAt(s)>.12;for(const sd of[-1,1]){const z=(one?4.4:2.7)+r()*1.2;
+        if(f&&inGap(s))P.push({s,a:[s,sd*(12+r()*4),c.base(t)+c.gapAt(s)-1.5-r()*3,z+1.2],b:[pf(),r(),.25,0]});
+        else if(!inGap(s)&&!up)P.push({s,a:[s,sd*(a[2]<.75?11.5:W*.92+1.8+r()*1.4),a[2]<.75?.8:.5+z*.10,z],b:[pf(),r(),.1,0]});
+        if(one&&!inGap(s,14)&&!up)tree(s+1.5,sd*(W*1.03+z*.6+3.4),10+r()*4)}}}
     for(let s=20;s<c.N-60;s+=4.2){const b=c.get4(c.bio,s,bi),dens=.10+.55*b[0]+.46*b[1],W=c.get4(c.shape,s,a)[1];const st=street.some(q=>s>q[0]&&s<q[1]);
       if(st&&b[0]+b[1]>.4){for(const sd of[-1,1])if(r()<.80)tree(s+r()*3,sd*(W*(1.02+r()*.22)),11+r()*5)}
       if(r()<dens)tree(s+r()*4,(r()<.5?-1:1)*(W*1.06+Math.pow(r(),1.6)*30),8+r()*7);if(r()<dens*.9)tree(s+r()*4,(r()<.5?-1:1)*(W*1.4+18+r()*70),9+r()*8);

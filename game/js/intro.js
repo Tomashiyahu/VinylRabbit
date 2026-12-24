@@ -31,13 +31,15 @@ export function poseAt(t){let i=0;while(i<KEYS.length-1&&KEYS[i+1][0]<=t)i++;con
   const wg=smooth(7.62,7.72,t)*smooth(8.05,7.95,t);p.z=.0045*wg*Math.sin(t*52);return p}
 // ---- the camera: a few fixed places, each drifting a little. q: how much of a standing phone the picture is
 const shot=(p,l,f)=>({p,l,f});
-export function titleShot(t,q,done=0){const d=lerp(18.6,27.5,q),y=lerp(3.7,4.3,q);const s=shot(V(Math.sin(t*.13)*.55-.6*(1-q),y+Math.sin(t*.17)*.12,d),V(0,lerp(5.0,4.9,q),0),lerp(34,42,q));
+export function titleShot(t,q,done=0){const d=lerp(18.6,27.5,q),y=lerp(3.7,4.3,q);const s=shot(V(Math.sin(t*.13)*.55-.6*(1-q),y+Math.sin(t*.17)*.12,d),V(0,lerp(5.0,3.7,q),0),lerp(34,42,q));
   if(done){const side=lerp(-4.9,0,q);s.p.x+=side*.55+1.2*(1-q);s.p.y=lerp(2.6,3.4,q);s.l.x+=side;s.l.y=lerp(4.25,2.7,q);s.p.z=lerp(17.4,27.5,q)}return s}
 const follow={p:V(0,0,0),l:V(0,0,0),f:0};
 export function script(t,tt,q,end,f0=0,b0=0){ // t: time in the scene; tt: a clock for small movement; end: where the run's own camera will be {r,u,b,dir,up,f}
   const A=AT,S={rec:{c:HOME.clone(),k:1,tilt:0,spin:.9,fill:0,glow:.30,sway:[Math.sin(tt*.55)*.014,Math.sin(tt*.41)*.03,Math.sin(tt*.35)*.01]},lamp:1,wood:1,ring:9,bars:0,shade:1,light:0,cool:0,rab:null,fl:0},R=S.rec;
   R.c.y+=Math.sin(tt*.9)*.10;
   const fill=io(span(0,1.75,t));R.fill=lerp(Math.max(.02,f0),1,fill);R.glow=.30+.70*fill+.10*smooth(5.6,6.6,t);R.spin=lerp(.55+7*b0,8.5,io(span(0,1.6,t)));S.lamp=lerp(1-.35*f0,.50,smooth(.3,2.0,t));S.cool=.10+.95*fill;
+  // the land it carries melts into its light as it lies down
+  R.rel=1-io(span(A.tilt-.25,A.tilt+1.05,t));
   // it lies down on the air before the rabbit
   const ti=io(span(A.tilt,A.tilt+1.35,t));R.tilt=ti;R.c.lerp(V(PAD.x-RUNR,FLAT,PAD.z),io(span(A.tilt+.10,A.tilt+1.40,t)));for(let i=0;i<3;i++)R.sway[i]*=1-ti;
   const on=t>=A.land,g=span(A.grow,A.end,t);if(on){const d=t-A.land;R.c.y-=.16*Math.exp(-d*7)*Math.sin(d*17);}
@@ -63,6 +65,6 @@ export function script(t,tt,q,end,f0=0,b0=0){ // t: time in the scene; tt: a clo
     if(on){const d=t-A.land;c.shake=.05*Math.exp(-d*7)*Math.sin(d*55)}}
   S.cam=c;S.bars=(1-q)*.085*smooth(0,.7,t)*smooth(A.end,A.end-.7,t);return S}
 // before the first tap, and after the last note
-export function still(tt,o){const S=script(-9,tt,0,null),R=S.rec;S.rab=null;R.fill=o.fill||0;R.glow=.34+.10*Math.sin(tt*1.1)+.6*(o.fill||0);R.spin=.55+7*(o.busy||0);S.lamp=1-.35*(o.fill||0);S.cool=.12+.9*(o.fill||0);
+export function still(tt,o){const S=script(-9,tt,0,null),R=S.rec;S.rab=null;R.fill=o.fill||0;R.glow=.34+.10*Math.sin(tt*1.1)+.6*(o.fill||0);R.spin=.55+7*(o.busy||0);S.lamp=1-.35*(o.fill||0);R.rel=o.rel??1;R.relTo=o.to??1;S.sung=o.done?1:0;S.cool=.12+.9*(o.fill||0);
   if(o.done){const B=S.rab={P:V(lerp(-3.4,2.5,o.q),0,lerp(4.6,5.2,o.q)),yaw:lerp(.62,-.42,o.q),ph:0,rate:0,speed:0,air:false,airT:0,vh:0,landT:9,landK:0,lope:1,poseW:1};const w=.5+.5*Math.sin(tt*.33);B.pose=mix(P.gaze,P.up,w*.6);B.pose.yaw=(o.q?6:10)+5*Math.sin(tt*.21);B.pose.y+=.0016*Math.sin(tt*5);B.pose.ch+=.8*Math.sin(tt*5+.5);B.pose.jaw=2.2*Math.max(0,Math.sin(tt*21))*Math.max(0,Math.sin(tt*.9));B.pose.earR+=.16*gs(tt%5.3-2.1,.07);B.pose.earL-=.13*gs(tt%7.9-5.2,.07);S.dim=1;S.light=o.lit||0}
   S.cam=titleShot(tt,o.q,o.done);return S}

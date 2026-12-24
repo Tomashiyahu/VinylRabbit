@@ -45,7 +45,7 @@ export async function analyze(x,sr,tick=()=>{}){
   // the harmony of each bar (its strongest pitch class) and the loudness of the voice of the song
   const chords=[];for(let b=0;b<bars;b++){const pc=new Float32Array(12);for(const f of[.1,.55]){const i0=Math.round((t0+(b+f)*4*beat)*sr),n=Math.min(Math.round(sr*.42),x.length-i0);if(n<2000)continue;for(let k=0;k<30;k++){const w=2*Math.PI*440*2**((43+k-69)/12)*4/sr,c=2*Math.cos(w);let s1=0,s2=0;for(let i=0;i<n;i+=4){const v=x[i0+i]+c*s1-s2;s2=s1;s1=v}pc[(43+k)%12]+=Math.sqrt(Math.max(0,s1*s1+s2*s2-c*s1*s2))}}let m=0;for(let k=1;k<12;k++)if(pc[k]>pc[m])m=k;chords.push([t0+b*4*beat,m]);if(b%16===0)await pause()}
   const step30=1/30/dt,le=[];for(let i=0;i<N/step30;i++){let s=0,c=0;for(let j=Math.floor(i*step30);j<(i+1)*step30&&j<N;j++){s+=mid[j]**2;c++}le.push(Math.sqrt(s/Math.max(1,c)))}{const v=[...le].sort((a,b)=>a-b),hi9=v[Math.floor(v.length*.98)]||1;for(let i=0;i<le.length;i++)le[i]=Math.min(99,Math.round(Math.pow(le[i]/hi9,1.3)*99))}
-  const extra={events:{kick,snare,hat},chords,leadEnv:le};
+  const extra={events:{kick,snare,hat},chords,leadEnv:le,loud:be.map(v=>v*10)};
   // onsets on the quarter-beat grid; pitch = the strongest melodic band around the hit
   const F=[];for(let m=57;m<=88;m++)F.push(440*2**((m-69)/12));
   const pitchAt=t=>{const n=Math.round(sr*0.09),i0=Math.round((t+0.02)*sr);let b=0,bm=72;for(let k=0;k<F.length;k++){let s=0;for(const h of[1,2]){const w=2*Math.PI*F[k]*h/sr,c=2*Math.cos(w);let s1=0,s2=0;for(let i=0;i<n;i+=2){const v=(x[i0+i]||0)+c*s1-s2;s2=s1;s1=v}s+=Math.sqrt(Math.max(0,s1*s1+s2*s2-c*s1*s2))/h}s*=1-Math.abs(k-16)*0.012;if(s>b){b=s;bm=57+k}}return bm};
@@ -53,7 +53,7 @@ export async function analyze(x,sr,tick=()=>{}){
   const onsets=[],step=beat/4;for(let k=0;k*step+t0<dur-2;k++){const t=t0+k*step,pos=k%16;const s=near(env,t)*(pos%4===0?1.25:pos%2===0?1:0.62);
     if(s>thr)onsets.push({t,dur:step,str:s/thr+(pos===0?1.2:pos%8===0?0.7:pos%4===0?0.45:pos%2===0?0.2:0),pitch:0,pos});if(k%160===0)await pause()}
   for(let i=0;i<onsets.length;i++){onsets[i].dur=(onsets[i+1]?.t??dur)-onsets[i].t;onsets[i].pitch=pitchAt(onsets[i].t);if(i%60===0){tick(0.8+0.2*i/onsets.length);await pause()}}
-  tick(1);if(60/beat>132){const h=x=>Math.round(x/2);sections.forEach(q=>{q.from=h(q.from);q.to=h(q.to)});return{bpm:30/beat,beat:beat*2,t0,bars:h(bars),dur,sections:sections.filter(q=>q.to>q.from),onsets,...extra}}
+  tick(1);if(60/beat>132){const h=x=>Math.round(x/2);sections.forEach(q=>{q.from=h(q.from);q.to=h(q.to)});const L2=[];for(let i=0;i+1<be.length;i+=2)L2.push((be[i]+be[i+1])*5);return{bpm:30/beat,beat:beat*2,t0,bars:h(bars),dur,sections:sections.filter(q=>q.to>q.from),onsets,...extra,loud:L2}}
   return{bpm:60/beat,beat,t0,bars,dur,sections,onsets,...extra};
 }
 // loudness curves for the picture (bass thump, overall level) at 60 per second
@@ -61,38 +61,56 @@ export function envelopes(x,sr){const n=Math.floor(x.length/sr*60),h=sr/60,b=new
   for(let i=0;i<n;i++){let s=0,q=0;const j0=Math.floor(i*h),j1=Math.floor((i+1)*h);for(let j=j0;j<j1;j++){const v=x[j];l1+=(v-l1)*k;l2+=(l1-l2)*k;s+=l2*l2;q+=v*v}b[i]=Math.sqrt(s/(j1-j0));a[i]=Math.sqrt(q/(j1-j0));mb=Math.max(mb,b[i]);ma=Math.max(ma,a[i])}
   for(let i=0;i<n;i++){b[i]/=mb;a[i]/=ma}return{bass:b,all:a}}
 
-// ---- the chart: what comes toward you, and when.
-// A figure is a handful of orbs that fly in from the record and stop around the rabbit at different heights, to be drawn through in one stroke.
-// Beads are small lights lying on the ground; pipes are long tunnels of light with beads of their own inside.
-export function makeChart(song,moves,o={}){
-  const X=o.X??6.8,Y=o.Y??9.2,B=song.beat,r=rng(77),pos=t=>Math.round((t-song.t0)/B*8),grid=p=>song.t0+p*B/8;
-  const C=song.onsets.map(q=>{const p=pos(q.t),k=((p%32)+32)%32;return{p,t:grid(p),pitch:q.pitch,w:(q.str||1)+(k%8===0?.5:k%4===0?.3:0)+Math.min(1,q.dur/B)*.4}});
-  // the n strongest notes of the tune between a and b, not too close together; where the tune is silent, the beat fills in
-  const pick=(a,b,n,gap)=>{const P=[],ok=t=>P.every(q=>Math.abs(q.t-t)>=gap-.012);for(const c of C.filter(c=>c.t>=a-.02&&c.t<=b+.02).sort((p,q)=>q.w-p.w))if(P.length<n&&ok(c.t))P.push(c);
-    for(const st of[4,2])for(let p=Math.ceil((a-song.t0)/B*8/st-.01)*st;P.length<n&&grid(p)<=b+.02;p+=st)if(ok(grid(p)))P.push({t:grid(p),pitch:74});return P.sort((p,q)=>p.t-q.t)};
-  // shapes to draw, each from a low corner to a high one. x: -1..1, y: 0..1
-  const SH={
-    rise:u=>[-.85+1.7*u,.10+.90*u],
-    arc:u=>[-.95*Math.cos(Math.PI*u*.92),.08+.92*Math.sin(Math.PI*.5*Math.min(1,u*1.12))],
-    zig:(u,i)=>[(i%2?.78:-.78)*(1-.25*u),.10+.90*u],
-    swoop:u=>[-.95+1.8*u,.62-1.5*u+2.0*u*u-.12*Math.sin(Math.PI*u)],
-    ring:u=>{const a=2.7+5.15*u;return[.9*Math.cos(a),.54+.48*Math.sin(a)]},
-    peak:u=>[-.9+1.75*u,.12+.88*(u<.55?u/.55*.86:.86-.55*Math.sin((u-.55)/.45*Math.PI)*.7+.14*(u-.55)/.45)],
-    bolt:(u,i)=>[[-.75,.55,-.15,.85,.2,-.6][i%6],.08+.92*Math.pow(u,.85)]};
-  const order={2:['rise'],3:['rise','arc','swoop','bolt'],4:['arc','zig','rise','peak','bolt'],5:['ring','zig','arc','peak','bolt'],6:['ring','zig','peak','arc']};
-  const notes=[],figs=[],beads=[],tubes=[];let side=1,nf=0,ne={};
-  for(const m of moves){
-    if(m.type==='fig'){const span=m.e-m.t,gap=Math.max(.25,.44*B),n=clamp(Math.min(m.n,Math.floor(span/gap+.05)+1),2,6),T=pick(m.t,m.e,n,gap);if(T.length<2)continue;const k=T.length,L=order[Math.min(6,k)],q=m.shape||L[(ne[k]=(ne[k]??-1)+1)%L.length];side=-side;
-      const top=Y*lerp(.62,1,m.s??.8),lo=2.7,P=T.map((c,i)=>{const[x,y]=SH[q](i/(k-1),i);return{x:x*X*side*lerp(.8,1,m.s??.8),y:lo+(top-lo)*clamp(y,0,1.04)}});
-      for(let z=0;z<6;z++)for(let i=1;i<k;i++){const a=P[i-1],b=P[i],dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy),e=(3.3-d)*.5;if(e>0){const g=Math.abs(dx)<.05?side:dx/d;b.x=clamp(b.x+(g||side)*e*1.4,-X,X);a.x=clamp(a.x-(g||side)*e*1.4,-X,X);b.y+=e*.4}}
-      const f={i:nf++,t:T[0].t,last:T[k-1].t,end:T[k-1].t+(m.dwell??.85),n:k,got:0,left:k,shape:q,N:[],lo:Math.min(...P.map(p=>p.y)),hi:Math.max(...P.map(p=>p.y)),cx:(Math.min(...P.map(p=>p.x))+Math.max(...P.map(p=>p.x)))/2,big:!!m.big};
-      T.forEach((c,i)=>{const o={i:notes.length,k:'orb',t:c.t,x:P[i].x,y:P[i].y,pitch:c.pitch,f,j:i,st:0,w:1};f.N.push(o);notes.push(o)});figs.push(f)}
-    else if(m.type==='beads'){const d=B/4,n=Math.round((m.e-m.t)/d);for(let i=0;i<=n;i++){const u=i/Math.max(1,n),t=m.t+i*d;beads.push({k:'bead',t,x:clamp(m.x0+m.amp*Math.sin(Math.PI*2*(m.turns*u+m.ph)),-m.lim,m.lim),st:0,w:.2})}}
-    else if(m.type==='tube'){const f=r()*6.28,wx=Math.min(X*.9,5.5),L=m.e-m.t,sd=side;const tb={i:tubes.length,t0:m.t,t1:m.e,B:[],
-        // the pipe swings from side to side and rolls up and down around the arc of the leap it was laid on
-        off:t=>{const u=clamp((t-m.t)/L,0,1),k=smooth(0,.16,u);return[sd*wx*Math.sin(Math.PI*2*(L/(4.2*B))*u*.5)*k*(1-.35*u),4.4+2.6*Math.sin(Math.PI*2*(L/(4*B))*u*.75+.0)*k+3.6*smooth(.62,1,u)]}};
-      let a=f;for(let q=Math.ceil((m.t+.45*B-song.t0)/B*2);song.t0+q*B/2<m.e-.25*B;q++){a+=(q%4<2?1:-1)*(.7+r()*.5);tb.B.push({k:'glint',t:song.t0+q*B/2,ox:1.35*Math.cos(a),oy:1.35*Math.sin(a),st:0,w:.4})}tubes.push(tb)}}
-  return{notes,figs,beads,tubes,total:notes.length+beads.reduce((a,b)=>a+b.w,0)+tubes.reduce((a,t)=>a+t.B.reduce((p,q)=>p+q.w,0),0)}}
+// ---- what the level is made of: how loud every bar is, where the song holds its breath, where it strikes
+export function shapeOf(song){
+  if(song.shape)return song.shape;const B=song.beat,bar=4*B,n=song.bars,E=song.events||{kick:[],snare:[],hat:[]};let L=song.loud;
+  if(!L||L.length<n){const lv={intro:.25,verse:.55,build:.66,drop:1,drop2:1,break:.30,outro:.35};L=[];for(let b=0;b<n;b++)L.push(lv[(song.sections.find(s=>b>=s.from&&b<s.to)||{}).kind]??.5)}
+  else{const so=[...L].sort((a,b)=>a-b),lo=so[Math.floor(n*.06)],hi=so[Math.floor(n*.93)];L=L.map(v=>clamp((v-lo)/(hi-lo||1),0,1))}
+  const cnt=(A,b)=>{let c=0;for(const q of A)if(q[0]>=song.t0+b*bar-.05&&q[0]<song.t0+(b+1)*bar-.05)c+=q[1];return c};
+  const bars=[];for(let b=0;b<n;b++){const s=song.sections.find(q=>b>=q.from&&b<q.to)||song.sections[song.sections.length-1],k=s.kind.replace(/\d/,''),pv=b?L[b-1]:0,nx=b<n-1?L[b+1]:0;
+    bars.push({b,e:L[b],k,sec:s,i:b-s.from,n:s.to-s.from,kick:cnt(E.kick,b),snare:cnt(E.snare,b),hush:k!=='break'&&k!=='intro'&&b>0&&b<n-1&&(L[b]<Math.min(pv,nx)-.22),hit:b>0&&L[b]-pv>.22})}
+  return song.shape={bars,at:t=>bars[clamp(Math.floor((t-song.t0)/bar),0,n-1)]}}
+
+// the line you sing: one octave jump of the listener's ear is not a jump of the melody, and every syllable sits on the grid it was meant for
+export function tuneOf(song){
+  if(song.tune)return song.tune;const B=song.beat,V=(song.voice&&song.voice.length>12?song.voice:song.onsets.map(q=>({t:q.t,d:q.dur*.9,p:q.pitch,g:.7}))).map(n=>({...n}));
+  const K=[-24,-12,0,12,24];let D=K.map(k=>Math.abs(k)*.22),bk=[];for(let i=1;i<V.length;i++){const E=[],w=[];const far=V[i].t-V[i-1].t-V[i-1].d>1.6?.35:1;K.forEach((k,a)=>{let m=1e9,mi=0;K.forEach((q,b)=>{const c=D[b]+Math.min(14,Math.max(0,Math.abs(V[i].p+k-V[i-1].p-q)-3.5))*far+Math.abs(k)*.22;if(c<m){m=c;mi=b}});E.push(m);w.push(mi)});D=E;bk.push(w)}
+  let q=D.indexOf(Math.min(...D));for(let i=V.length-1;i>=0;i--){V[i].p+=K[q];if(i)q=bk[i-1][q]}
+  for(const n of V){let b=n.t,d=.052;for(const st of[B/4,B/3]){const g=song.t0+Math.round((n.t-song.t0)/st)*st,e=Math.abs(g-n.t)*(st===B/3?1.35:1);if(e<d){d=e;b=g}}n.t=lerp(n.t,b,.85)}
+  // how high each syllable is within its own surroundings: -1 low … 1 high
+  for(let i=0;i<V.length;i++){const W=[];for(let j=i;j>=0&&V[i].t-V[j].t<6;j--)W.push(V[j].p);for(let j=i+1;j<V.length&&V[j].t-V[i].t<6;j++)W.push(V[j].p);W.sort((a,b)=>a-b);const m=(W[Math.floor(W.length*.12)]+W[Math.floor(W.length*.88)])/2,r=Math.max(3.2,(W[Math.floor(W.length*.88)]-W[Math.floor(W.length*.12)])/2);V[i].m=m;V[i].r=r;V[i].u=clamp((V[i].p-m)/r,-1.15,1.15)}
+  return song.tune=V}
+
+// ---- the chart. One rule: be where the light is when it arrives. Every light is a syllable of the song; low notes lie to the left, high notes to the right,
+// in the air high notes are also higher. A long note is a stream to stay in. Waves ask for a leap, exactly on their beat; the biggest leaps end in a slam.
+// level: 0 = 33 (the main notes), 1 = 45, 2 = 78 turns a minute (every syllable, and scratches in the record)
+export const LEVELS=[{name:'33',gap:.46,long:.85,v:8.5,R:1.95,win:.20,miss:.030,scr:0},{name:'45',gap:.29,long:.64,v:12,R:1.75,win:.15,miss:.046,scr:8},{name:'78',gap:.165,long:.52,v:21,R:1.45,win:.115,miss:.052,scr:3.2}];
+export function makeChart(song,course,o={}){
+  const X=o.X??6.4,LV=LEVELS[o.level??1],B=song.beat,bar=4*B,r=rng(77),sh=shapeOf(song),V=tuneOf(song),fl=course.flights,E0=song.t0-.02,E1=course.end0-.35;
+  const air=t=>fl.find(f=>t>f.t+.10&&t<f.e-.08),wall=t=>course.walls.find(w=>t>w.t-.2&&t<w.e+.1);
+  // which syllables: the strong ones first, never closer together than this level allows
+  const C=[];for(const n of V){if(n.t<E0||n.t>E1)continue;const p=(n.t-song.t0)/B,on=Math.abs(p-Math.round(p))<.06,h2=Math.abs(p*2-Math.round(p*2))<.12,dn=Math.abs(p/4-Math.round(p/4))<.02;C.push({n,w:n.g*.55+Math.min(1,n.d/B)*.55+(dn?.5:on?.34:h2?.14:0)})}
+  const P=[];const free=(t,g)=>{for(const c of P)if(Math.abs(c.n.t-t)<g||c.L&&t>c.n.t&&t<c.n.t+c.L+g*.8)return false;return true};
+  for(const c of [...C].sort((a,b)=>b.w-a.w)){if(!free(c.n.t,LV.gap))continue;let L=0;if(c.n.d>=LV.long){L=c.n.d-.10;for(const q of P)if(q.n.t>c.n.t&&q.n.t<c.n.t+L+LV.gap*.8)L=q.n.t-c.n.t-LV.gap*.8;for(const f of fl)for(const q of[f.t,f.e])if(q>c.n.t+.05&&q<c.n.t+L+.12)L=Math.min(L,q-c.n.t-.16);L=Math.min(L,bar*1.5);if(L<LV.long*.62)L=0}P.push({n:c.n,L})}
+  P.sort((a,b)=>a.n.t-b.n.t);
+  // where the song has no voice for more than a bar, the beat itself is laid out as lights
+  {const add=[];let a=song.t0;const l=o.level??1;const fill=(a,b)=>{const hot=l===2&&sh.at((a+b)/2).k==='drop';if(b-a<(hot?1.7*B:l?bar*.85:bar*1.05))return;const st=hot?.5:l?1:2;for(let q=Math.ceil(((a-song.t0)/B+(hot?.35:.9))/st)*st;song.t0+q*B<b-(hot?.35:.7)*B;q+=st){const t=song.t0+q*B;add.push({n:{t,d:B*.5,p:72,g:.5,u:Math.sin((t-a)/(2*bar)*Math.PI*2)*.9},L:0,beat:1})}};for(const c of P){fill(a,c.n.t);a=c.n.t+c.L}fill(a,E1);P.push(...add);P.sort((a,b)=>a.n.t-b.n.t)}
+  const notes=[];let px=0,pt=-9,pu=0,pp=0,pl=0;
+  for(const c of P){const n=c.n,t=n.t,f=air(t),w=wall(t),e=sh.at(t).e;let x=X*Math.sign(n.u)*Math.pow(Math.abs(n.u),.75)*lerp(.80,1,e);const gap=Math.max(.05,t-pt);
+    if(notes.length&&gap<2.2){const dp=n.p-pp;if(Math.abs(dp)<.75&&!c.beat)x=px;else{const d=Math.sign(c.beat?n.u-pu:dp)||1;const m0=Math.min(3.2,X*.62);if((x-px)*d<m0)x=px+d*m0;if(Math.abs(x)>X)x=clamp(px-d*m0,-X,X)}const m=LV.v*Math.max(.05,gap-(pl?.06:0));x=clamp(x,px-m,px+m)}
+    if(w)x=clamp(x*.8+w.side*1.6,-X,X);x=clamp(x,-X,X);const k={i:notes.length,t,x,L:c.L,p:n.p,st:0,w:1+(c.L?c.L/B*.8:0),y:f?clamp(n.u,-1,1)*2.3+.5:0,air:!!f,beat:!!c.beat};
+    if(c.L){const N=14,a=n.c,cv=new Float32Array(N+1);if(a&&a.length>3){for(let i=0;i<=N;i++){const q=i/N*(a.length-1),j=Math.floor(q),v=a[j]+((a[j+1]??a[j])-a[j])*(q-j);cv[i]=clamp((v-n.p+Math.round((n.p-v)/12)*12)*.55,-2.6,2.6)}for(let z=0;z<3;z++)for(let i=1;i<N;i++)cv[i]=(cv[i-1]+2*cv[i]+cv[i+1])/4}
+      const sw=(k.x>0?-1:1)*Math.min(3.4,.9+1.5*c.L)*((o.level??1)?1:.6),c0=cv[0];k.off=q=>{const u=clamp((q-t)/c.L,0,1),z=u*N,i=Math.min(N-1,Math.floor(z));return clamp(k.x+(cv[i]+(cv[i+1]-cv[i])*(z-i)-c0)*smooth(0,.15,u)+sw*Math.sin(Math.PI*Math.min(1,c.L/bar*1.2)*u)*smooth(0,.3,u),-X*1.08,X*1.08)};px=k.off(t+c.L)}else px=k.x;
+    pt=t+c.L;pl=c.L;pp=n.p;pu=n.u;notes.push(k)}
+  // waves and slams
+  const cues=[];for(const f of fl){cues.push({k:'up',t:f.t,f,st:0});if(f.slam)cues.push({k:'down',t:f.e,f,st:0})}cues.sort((a,b)=>a.t-b.t);
+  // scratches: where the voice rests, the record under the grass is cut. They lie where you just were
+  const cuts=[];if(LV.scr){let last=song.t0+bar*3;for(let i=0;i<notes.length-1;i++){const a=notes[i],b=notes[i+1],t0=a.t+a.L+.36,t1=b.t-.30;if(t1-t0<.10||a.t-last<LV.scr*B)continue;const t=(t0+t1)/2,q=Math.round((t-song.t0)/B*2)/2*B+song.t0,tc=q>t0&&q<t1?q:t;if(air(tc)||wall(tc)||cues.some(c=>Math.abs(c.t-tc)<.62)||course.gapAt(course.s(tc))>.5)continue;const x0=a.off?a.off(a.t+a.L):a.x,w=(o.level===2?2.7:2.1);if(Math.abs(b.x-x0)<w+1.2&&t1-t0<.5)continue;cuts.push({t:tc,x:clamp(x0,-X*.8,X*.8),w,st:0,seed:r()});last=tc}}
+  // and cracks that run right across: there the only way is over. They open on the snare, in bars that have no wave of their own
+  if(LV.scr){const sn=song.events?.snare||[];let lb=-9;for(let b=2;b<song.bars-1;b++){const q=sh.bars[b],ev=o.level===2?(q.k==='drop'?1:2):(q.k==='drop'?2:4);if(q.k==='intro'||q.k==='break'||q.hush||b-lb<ev)continue;const a=song.t0+b*bar;for(const k of[3,1,2]){const g=a+k*B;let t=g,bd=.09;for(const z of sn)if(Math.abs(z[0]-g)<bd){bd=Math.abs(z[0]-g);t=z[0]}if(air(t+.1)||air(t-.45)||wall(t-.4)||wall(t+.5)||cues.some(c=>t-c.t<.95&&c.t-t<1.0*Math.max(1,B/.6))||cuts.some(c=>Math.abs(c.t-t)<.8)||course.gapAt(course.s(t))>.5||t>E1-1)continue;cuts.push({t,x:0,w:99,full:true,st:0,seed:r()});lb=b;break}}cuts.sort((p,q)=>p.t-q.t)}
+  // where a lost run begins again: the start of each phrase, on the ground
+  const checks=[];for(let b=0;b<song.bars;b+=2){const t=song.t0+b*bar-.9*B;if(!air(t)&&!wall(t)&&!fl.some(f=>f.t>t&&f.t<t+.5))checks.push(t)}
+  return{notes,cues,cuts,checks,level:o.level??1,LV,X,total:notes.reduce((a,n)=>a+n.w,0)}}
 
 // the latest event before t in a sorted list of [time, strength]
 export const since=(A,t)=>{let a=0,b=A.length;while(a<b){const m=(a+b)>>1;if(A[m][0]<=t)a=m+1;else b=m}return a-1};
