@@ -58,7 +58,7 @@ export class Course{
   constructor(song,plan){
     const moves=plan.keys;this.song=song;this.plan=plan;this.flights=plan.flights;this.walls=plan.walls;this.end0=plan.end0;const B=song.beat,r=rng(5),{bars}=shapeOf(song);
     // ---- progress: song time ↔ metres. Speed belongs to the section; it eases between sections.
-    const LEAD=3,TAIL=9;this.tA=-LEAD;this.dtS=1/120;const n=Math.ceil((song.dur+LEAD+TAIL)*120)+2,V=new Float32Array(n),S=new Float64Array(n);
+    const LEAD=6,TAIL=9;this.tA=-LEAD;this.dtS=1/120;const n=Math.ceil((song.dur+LEAD+TAIL)*120)+2,V=new Float32Array(n),S=new Float64Array(n);
     const secT=t=>{const b=(t-song.t0)/(4*B);let s=song.sections[0];for(const q of song.sections)if(b>=q.from-0.001)s=q;return s};this.secT=secT;
     for(let i=0;i<n;i++){const b=(i/120-LEAD+.2*B-song.t0)/(4*B),q=bars[clamp(Math.floor(b),0,bars.length-1)];let v=lerp(37,80,Math.pow(q.e,1.15));if(q.k==='drop')v=Math.max(v,74)*(q.i<2?1.12:1);if(q.k==='build')v*=lerp(1,.80,q.i/Math.max(1,q.n-1));if(q.k==='break')v=Math.min(v,46);if(q.hush)v=40;V[i]=b<0?42:v}
     for(let pass=0;pass<2;pass++){let v=V[0];const k=1-Math.exp(-1/120/0.5);for(let i=0;i<n;i++){v+=(V[i]-v)*k;V[i]=v}v=V[n-1];for(let i=n-1;i>=0;i--){v+=(V[i]-v)*k;V[i]=v}}

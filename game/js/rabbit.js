@@ -13,9 +13,6 @@ float n3(vec3 p){vec3 i=floor(p),f=fract(p),u=f*f*(3.-2.*f);return clamp(1.35*mi
 `;
 const VS=/*glsl*/`#include <skinning_pars_vertex>
 uniform vec3 uPath[14];uniform vec3 uUp,uB0,uB1;uniform float uLiq,uTime,uGirth;varying vec3 vN,vP,vG;varying vec2 vUv;varying float vM,vA;
-#ifdef SHELL
-uniform float uFurL,uShells;uniform vec3 uComb;varying float vS;
-#endif
 vec3 pt(int i){return uPath[clamp(i,0,13)];}
 vec3 along(float u){float f=clamp(u,0.,.9999)*13.;int i=int(f);float t=f-float(i);vec3 a=pt(i-1),b=pt(i),c=pt(i+1),d=pt(i+2);return .5*((2.*b)+(c-a)*t+(2.*a-5.*b+4.*c-d)*t*t+(3.*b-a-3.*c+d)*t*t*t);}
 void main(){vUv=uv;vG=position;
@@ -31,19 +28,16 @@ if(m>0.){vec2 q=vec2(position.z,position.y-mix(uB0.y,uB1.y,.42));float r0=length
  float u=a*a*.35+a*.65;vec3 c=along(u),T=normalize(along(u-.05)-along(u+.05)+1e-5),B=normalize(cross(T,uUp)),N=cross(B,T);
  float pf=sqrt(clamp(u/.13,0.,1.))*pow(1.-u,.72);float wv=1.+.10*sin(u*11.-uTime*22.)*(1.-u)+.06*sin(u*23.+q.x*2.-uTime*30.)+.05*sin(atan(q.y,q.x)*3.+uTime*9.+u*9.);
  float R=uGirth*(pf*wv+.035)*(.82+.18*clamp(r0/.06,0.,1.6));vec3 o=B*q.x+N*q.y;w.xyz=mix(w.xyz,c+o*R,m);n=normalize(mix(n,o+T*.35*(1.-u*2.),m));}
-#ifdef SHELL
-vS=(float(gl_InstanceID)+1.)/uShells;{vec3 g=uComb-n*dot(uComb,n);w.xyz+=(n+g*vS*.75)*uFurL*vS*FURK(position);}
-#endif
 vP=w.xyz;vN=n;gl_Position=projectionMatrix*viewMatrix*w;}`;
-// where the coat is long (cheeks, chest, rump) and where it is velvet (ears, nose, paws)
-const FURK=`float FURK(vec3 p){float ear=smoothstep(.045,.075,p.y),paw=smoothstep(-.105,-.135,p.y),nose=smoothstep(-.095,-.128,p.x)*smoothstep(-.02,.005,p.y)*(1.-ear);float chest=smoothstep(.05,.0,length((p-vec3(-.055,-.025,0.))*vec3(1.,1.,.8))),tail=smoothstep(.055,.02,length(p-vec3(.108,-.03,0.)));return mix(1.,.30,ear)*mix(1.,.55,paw)*mix(1.,.18,nose)*(1.+.55*chest+.9*tail);}`;
 // the light takes the body from the paws up
 const LIT=`float litAt(){return smoothstep(0.,.42,uLight*1.75-.16-clamp((vG.y-uB0.y)/(uB1.y-uB0.y),0.,1.)*1.05+.16*n3(vG*9.+uTime*.4));}`;
 const ROOMC=/*glsl*/`uniform vec3 uLamp,uCool;uniform float uLampI,uCoolI;
-vec3 coat(vec3 t){float l=dot(t,vec3(.3,.59,.11)),pk=smoothstep(.07,.20,t.r-t.g);vec3 w=vec3(1.,.985,.955)*mix(l,smoothstep(.05,.56,l)*.94,.90);return pow(mix(w,t,pk),vec3(1.6));}   // white, but for the pink of the ears and the dark of the eyes
-vec3 roomLit(vec3 tx,vec3 n,vec3 V,float ao){float d=clamp(dot(n,normalize(uLamp))*.62+.38,0.,1.),k=clamp(dot(n,normalize(uCool))*.60+.40,0.,1.),rim=1.-abs(dot(n,V));
-  vec3 f=tx*ao*(vec3(1.,.84,.67)*d*d*1.36*uLampI+vec3(.060,.055,.070)*(1.15-.5*d)+vec3(.30,.60,1.15)*k*k*uCoolI);
-  return f+(vec3(1.,.80,.58)*smoothstep(-.2,.7,dot(n,normalize(uLamp)))*uLampI*.20+vec3(.32,.62,1.1)*smoothstep(-.35,.6,dot(n,normalize(uCool)))*uCoolI*.42)*pow(rim,3.);}`;
+// the coat as it was painted on the model: its strokes, the pink of the ears, the brows and the eyes, only a little brighter in the folds
+vec3 coat(vec3 t){float l=dot(t,vec3(.3,.59,.11)),pk=smoothstep(.07,.20,t.r-t.g);vec3 w=mix(t,vec3(1.,.985,.96)*(.50+.52*smoothstep(.22,.90,l)),.62*smoothstep(.20,.42,l)*(1.-pk));return pow(w,vec3(2.0));}
+vec3 roomLit(vec3 tx,vec3 n,vec3 V,float ao){vec3 L=normalize(uLamp),C=normalize(uCool);float d=smoothstep(-.42,.92,dot(n,L)),k=smoothstep(-.40,.95,dot(n,C)),rim=1.-abs(dot(n,V)),sky=n.y*.5+.5;
+  vec3 f=tx*ao*(vec3(1.,.83,.64)*d*1.55*uLampI+vec3(.085,.070,.082)*(.55+.75*sky)+vec3(.20,.40,.78)*k*.78*uCoolI);
+  f+=tx*vec3(.30,.085,.035)*exp(-pow((dot(n,L)+.12)/.26,2.))*.30*uLampI;                        // warmth where the light turns into shade, as in soft skin
+  return f+(vec3(1.,.80,.58)*smoothstep(-.1,.8,dot(n,L))*uLampI*.28+vec3(.32,.62,1.1)*smoothstep(-.25,.7,dot(n,C))*uCoolI*.55)*smoothstep(.45,1.,rim)*rim;}`;
 const _q=new THREE.Quaternion(),_q2=new THREE.Quaternion(),_q3=new THREE.Quaternion(),_v=new THREE.Vector3(),_a=new THREE.Quaternion(),_b=new THREE.Quaternion();
 export class Rabbit{
   async load(base){
@@ -54,9 +48,9 @@ export class Rabbit{
     const gltf=await new Promise((res,rej)=>new GLTFLoader().parse(buf,'',res,rej));this.gltf=gltf;
     const fur=tex(await loadImage(base+'fur.jpg'),{an:4});
     this.root=new THREE.Group();this.root.matrixAutoUpdate=false;this.root.add(gltf.scene);let mesh;gltf.scene.traverse(q=>{if(q.isSkinnedMesh)mesh=q});this.mesh=mesh;mesh.frustumCulled=false;mesh.geometry.computeBoundingBox();const bb=mesh.geometry.boundingBox;
-    this.u={uPath:{value:[...Array(14)].map(()=>new THREE.Vector3())},uUp:{value:new THREE.Vector3(0,1,0)},uLiq:{value:0},uGirth:{value:.8},tFur:{value:fur},uTime:U.uTime,uLight:{value:1},uGain:{value:1},uB0:{value:bb.min.clone()},uB1:{value:bb.max.clone()},uFlow:U.uFlow,uBeat:U.uBeat,uSun:U.uSun,uNight:U.uNight,uLamp:{value:new THREE.Vector3(.35,.9,.3).normalize()},uLampI:{value:1},uCool:{value:new THREE.Vector3(0,.5,-1)},uCoolI:{value:0},uFurL:{value:.066},uShells:{value:12},uComb:{value:new THREE.Vector3(0,-.5,1)},uBase:{value:new THREE.Vector4(0,1,0,0)}};
+    this.u={uPath:{value:[...Array(14)].map(()=>new THREE.Vector3())},uUp:{value:new THREE.Vector3(0,1,0)},uLiq:{value:0},uGirth:{value:.8},tFur:{value:fur},uTime:U.uTime,uLight:{value:1},uGain:{value:1},uB0:{value:bb.min.clone()},uB1:{value:bb.max.clone()},uFlow:U.uFlow,uBeat:U.uBeat,uSun:U.uSun,uNight:U.uNight,uLamp:{value:new THREE.Vector3(.35,.9,.3).normalize()},uLampI:{value:1},uCool:{value:new THREE.Vector3(0,.5,-1)},uCoolI:{value:0},uBlink:{value:0},uBase:{value:new THREE.Vector4(0,1,0,0)}};
     const SK={skinning:true};
-    mesh.material=new THREE.ShaderMaterial({uniforms:this.u,vertexShader:VS,fragmentShader:N3+ROOMC+/*glsl*/`uniform sampler2D tFur;uniform float uTime,uLight,uGain,uFlow,uBeat,uNight;uniform vec3 uSun,uUp,uB0,uB1;varying vec3 vN,vP,vG;varying vec2 vUv;varying float vM,vA;
+    mesh.material=new THREE.ShaderMaterial({uniforms:this.u,vertexShader:VS,fragmentShader:N3+ROOMC+/*glsl*/`uniform sampler2D tFur;uniform float uBlink,uTime,uLight,uGain,uFlow,uBeat,uNight;uniform vec3 uSun,uUp,uB0,uB1;varying vec3 vN,vP,vG;varying vec2 vUv;varying float vM,vA;
 `+LIT+/*glsl*/`
       void main(){vec3 n=normalize(vN),V=normalize(cameraPosition-vP);float fc=abs(dot(n,V)),core=pow(fc,1.6),rim=1.-fc;vec3 tx=pow(texture2D(tFur,vUv).rgb,vec3(1.6));float L=dot(texture2D(tFur,vUv).rgb,vec3(.3,.59,.11));
         // a body of light: silver where the record touches it, clear azure in its own shade, the strokes of the real fur and the dark of the eyes still there.
@@ -73,17 +67,11 @@ export class Rabbit{
           vec3 lq=mix(vec3(.02,.13,.80),vec3(.10,.42,1.),fc)*(.45+.65*fc)+vec3(.55,.83,1.)*silk*fc*(.30+.35*hd)+vec3(1.)*pow(fc,2.6)*(.12+1.05*hd*hd)+vec3(.30,.66,1.)*pow(hd,9.)*.9;float la=smoothstep(.03,.50,fc)*(1.-.72*min(vA*vA,1.));float km=smoothstep(.05,.8,vM);c=mix(c,lq*la,km);al=mix(1.,la*.26,km);}
         c*=mix(uGain*(.96+.16*uFlow),.92+.22*(uGain-1.),vM);
         // the ordinary rabbit in the lamplit room
-        if(uLight<.999){float li=litAt(),e=li*(1.-li)*4.;vec3 t0=texture2D(tFur,vUv).rgb;float ey=smoothstep(.36,.20,dot(t0,vec3(.3,.59,.11)));vec3 f=roomLit(mix(coat(t0),t0*t0,ey),n,V,.80);{vec3 hh=normalize(normalize(uCool)+V);f+=ey*(vec3(.55,.80,1.)*pow(max(dot(n,hh),0.),60.)*uCoolI*2.2+vec3(1.,.8,.6)*pow(max(dot(n,normalize(normalize(uLamp)+V)),0.),90.)*uLampI*1.4);}c=mix(f,c,li)+vec3(.45,.78,1.)*e*1.3;}
+        if(uLight<.999){float li=litAt(),e=li*(1.-li)*4.;vec3 t0=texture2D(tFur,vUv).rgb;float ey=smoothstep(.36,.20,dot(t0,vec3(.3,.59,.11)));vec3 base=mix(coat(t0),t0*t0,ey);
+          // a lid comes down over the painted eye
+          if(uBlink>.01){vec3 q=vG-vec3(-.1030,.0270,sign(vG.z)*.0256);vec3 au=vec3(-.77,.64,0.);float y=dot(q,au),x=length(q-au*y);float e=smoothstep(.0195,.0165,length(vec2(x*.92,y*1.25)));float edge=mix(.0125,-.0075,uBlink)+(x*x*42.-.004)*(1.-uBlink);float lid=smoothstep(-.0007,.0007,y-edge)*e;base=mix(base,vec3(.70,.66,.65),lid);ey*=1.-lid;base=mix(base,vec3(.035,.022,.024),exp(-pow((y-edge)/.0013,2.))*e*smoothstep(.0165,.012,x));}
+          vec3 f=roomLit(base,n,V,.92);{vec3 hh=normalize(normalize(uCool)+V);f+=ey*(vec3(.55,.80,1.)*pow(max(dot(n,hh),0.),60.)*uCoolI*2.2+vec3(1.,.8,.6)*pow(max(dot(n,normalize(normalize(uLamp)+V)),0.),90.)*uLampI*1.4);}c=mix(f,c,li)+vec3(.45,.78,1.)*e*1.3;}
         gl_FragColor=vec4(c,al);}`,transparent:true,depthWrite:true,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor});mesh.renderOrder=9.5;
-    {const sg=new THREE.InstancedBufferGeometry();for(const k in mesh.geometry.attributes)sg.setAttribute(k,mesh.geometry.attributes[k]);sg.setIndex(mesh.geometry.index);sg.instanceCount=12;
-      const fm=new THREE.ShaderMaterial({uniforms:this.u,defines:{SHELL:1},vertexShader:VS.replace('vec3 pt(int i)',FURK+'\nvec3 pt(int i)'),fragmentShader:N3+ROOMC+/*glsl*/`uniform sampler2D tFur;uniform float uTime,uLight;uniform vec3 uB0,uB1;varying vec3 vN,vP,vG;varying vec2 vUv;varying float vM,vA,vS;`+LIT+/*glsl*/`
-        void main(){float li=litAt();if(li>.96)discard;vec3 n=normalize(vN),V=normalize(cameraPosition-vP);
-          // hairs: one to a cell of space, thinner toward the tip, a few longer than the rest
-          float ln=n3(vG*62.)*.5+.5;vec3 q=vG*330.+n3(vG*46.)*1.4;vec3 id=floor(q),f=fract(q)-.5;vec3 r=h33(id+3.7)*.5+.5;vec3 o=(r-.5)*.5;float d=length(f-o),hgt=.45+.55*r.x;float t=vS/(hgt*(.72+.5*ln));if(t>1.)discard;
-          float w=mix(.60,.10,t),aa=fwidth(q.x)+fwidth(q.y)+fwidth(q.z);float hair=smoothstep(w+aa*.35,w-aa*.35-.06,d);float soft=smoothstep(.5,2.2,aa);hair=mix(hair,(1.-t)*.55,soft);
-          vec3 t0=texture2D(tFur,vUv).rgb;float eye=smoothstep(.40,.27,dot(t0,vec3(.3,.59,.11)));if(eye>.5)discard;vec3 tx=coat(t0);vec3 nn=normalize(n+(r-.5)*.55);vec3 c=roomLit(tx,nn,V,.52+.62*vS)+vec3(.45,.78,1.)*li*2.6;float a=hair*(1.-smoothstep(.75,.96,li))*smoothstep(0.,.10,1.-vS+.10);
-          gl_FragColor=vec4(c*a,a);}`,transparent:true,depthWrite:false,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor});
-      const fx=new THREE.SkinnedMesh(sg,fm);fx.bind(mesh.skeleton,mesh.bindMatrix);fx.frustumCulled=false;fx.matrixAutoUpdate=false;fx.renderOrder=9.6;fx.visible=false;this.fur=fx;this.root.add(fx)}
     // what the body pours into the flame: R = light, G = heat, B = outline
     const mm=new THREE.ShaderMaterial({uniforms:this.u,vertexShader:VS,fragmentShader:N3+/*glsl*/`uniform float uTime;uniform vec3 uB0,uB1;uniform vec4 uBase;varying vec3 vN,vP,vG;varying vec2 vUv;varying float vM,vA;
       void main(){vec3 n=normalize(vN),V=normalize(cameraPosition-vP);float along=clamp((vG.x-uB0.x)/(uB1.x-uB0.x),0.,1.),top=clamp((vG.y-uB0.y)/(uB1.y-uB0.y),0.,1.);float front=1.-smoothstep(.2,.6,along),ears=smoothstep(.66,.86,top)*(1.-smoothstep(.3,.55,along));
@@ -101,7 +89,6 @@ export class Rabbit{
     this.ears=['R','L'].map((sd,si)=>[1,2,3,4].map(i=>{const b=bone(`ear.0${i}.${sd}`),tr=clip.tracks.find(k=>k.name===b.name+'.quaternion');let q=[0,0,0,0];if(tr){const n=tr.values.length/4,ref=Array.from(tr.values.subarray(0,4));for(let k=0;k<n;k++){let a=Array.from(tr.values.subarray(k*4,k*4+4));if(a[0]*ref[0]+a[1]*ref[1]+a[2]*ref[2]+a[3]*ref[3]<0)a=a.map(v=>-v);q=q.map((v,j)=>v+a[j])}}else q=b.quaternion.toArray();
       return{bone:b,rest:new THREE.Quaternion().fromArray(q).normalize(),r1:new THREE.Quaternion().fromArray(q).normalize(),r0:this.R0[b.name].q.clone(),w:2*Math.PI*[5.2,4.4,3.7,3.1][i-1]*(si?.9:1),z:[.28,.22,.18,.15][i-1]*(si?.92:1),p:0,pv:0,l:0,lv:0,gain:(1+.45*(i-1))*(si?1.08:1)}}));
     this.gacc=[0,20,0];this.w={};this.pitch=0;this.roll=0;this.yaw=0;this.M=new THREE.Matrix4();this.pos=new THREE.Vector3();this.ph=0;this.poseInit();return this}
-  shells(n){this.fur.geometry.instanceCount=n;this.u.uShells.value=n}
   poseInit(){const g=this.gltf.scene,B={};this.root.matrix.identity();this.root.matrixWorldNeedsUpdate=true;
     for(const n of['root','body','pelvis','spine','chest','neck','head','jaw','tail.01','tail.02'])B[n]=this.bone(n);for(const c of['L','R'])for(const n of['shoulder','upperarm','forearm','hand','thigh','shin','foot','toe'])B[n+'.'+c]=this.bone(n+'.'+c);
     this.B=B;this.rest={};for(const n in B){const b=B[n],r=this.R0[b.name];this.rest[n]={b,q:r.q,p:r.p}}
@@ -142,7 +129,7 @@ export class Rabbit{
     _q2.setFromEuler(new THREE.Euler(this.pitch,this.yaw,this.roll+(st.spin||0)+(st.bank||0),'YXZ'));_q.multiply(_q2);_q3.setFromAxisAngle(_v.set(0,1,0),-Math.PI/2);_q.multiply(_q3);
     const hh=st.h+hop+FOOT*S;this.pos.set(Rx[0]*st.x+Uy[0]*hh,Rx[1]*st.x+Uy[1]*hh,Rx[2]*st.x+Uy[2]*hh);if(st.off)this.pos.add(st.off);if(st.lunge)this.pos.addScaledVector(_v.set(T[0],T[1],T[2]),st.lunge);
     this.root.matrix.compose(this.pos,_q,_v.set(S*(1+.05*landing),S*sq,S*(1+.05*landing)));this.root.matrixWorldNeedsUpdate=true;this.root.updateMatrixWorld(true);
-    this.earPhysics(dt,st);this.root.updateMatrixWorld(true);this.sm.matrix.copy(this.mesh.matrixWorld);this.fur.visible=this.u.uLight.value<.98;if(this.fur.visible)this.fur.matrixWorld.copy(this.mesh.matrixWorld);this.sm.matrixWorldNeedsUpdate=true;
+    this.earPhysics(dt,st);this.root.updateMatrixWorld(true);this.sm.matrix.copy(this.mesh.matrixWorld);this.sm.matrixWorldNeedsUpdate=true;
     this.u.uLiq.value=st.liq||0;this.u.uUp.value.set(...Uy);const g=Uy[0]*(Rx[0]*st.x+Uy[0]*(st.h+hop))+Uy[1]*(Rx[1]*st.x+Uy[1]*(st.h+hop))+Uy[2]*(Rx[2]*st.x+Uy[2]*(st.h+hop));this.u.uBase.value.set(Uy[0],Uy[1],Uy[2],g+(st.off?st.off.y:0))}
   earPhysics(dt,st){if(dt<=0)return;const A=[(st.lat-(this.pl??st.lat))/dt,(st.vh-(this.pv??st.vh))/dt,((this.ps??st.speed)-st.speed)/dt].map(v=>clamp(v,-120,120));this.pl=st.lat;this.pv=st.vh;this.ps=st.speed;   // right, up, back
     A[1]+=20;const k=1-Math.exp(-dt/.05);this.gacc=this.gacc.map((v,i)=>v+(A[i]-v)*k);const G=this.gacc;   // model axes: +x is back, y up, z is right… the body faces −x
