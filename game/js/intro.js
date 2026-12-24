@@ -8,7 +8,7 @@ const V=(x,y,z)=>new THREE.Vector3(x,y,z),D=Math.PI/180;
 const io=x=>x*x*(3-2*x),out=(x,n=3)=>1-(1-x)**n,span=(a,b,t)=>clamp((t-a)/(b-a),0,1),gs=(x,w)=>Math.exp(-(x/w)*(x/w));
 // moments, in seconds from the tap. From the landing on, the run itself is already under way: the room and the record are only what is left of the scene around it
 export const AT={fill:0,enter:1.40,stop:3.30,close:4.25,hop:4.55,rise:5.02,wide:6.25,tilt:6.40,crouch:7.30,leap:7.92,land:9.02,grow:9.24};
-export const START=-3.25,AGAIN=-1.9,DAWN=3.1;    // song time at the landing; at the start of a run without the scene; how long the scene lingers in the world
+export const START=-3.25,AGAIN=-1.9,DAWN=3.9;    // song time at the landing; at the start of a run without the scene; how long the scene lingers in the world
 const SMALL=.7;   // the record on the title, beside its size in the run
 const HOME=V(0,5.75,0),FLAT=1.25,STOP=V(.25,0,6.7),PAD=V(.25,FLAT,.9);
 const way=new THREE.CatmullRomCurve3([V(7.0,0,-24),V(6.6,0,-12),V(5.6,0,-2),V(4.2,0,4.2),V(2.4,0,6.5),STOP],false,'centripetal');way.arcLengthDivisions=400;const LEN=way.getLength();
@@ -60,8 +60,8 @@ export function script(t,tt,q,f0=0,b0=0){ // t: time in the scene; tt: a clock f
   const k0=lerp(SMALL,1,io(span(.1,1.9,t)));
   // it lies down on the air before the rabbit
   const ti=io(span(A.tilt,A.tilt+1.35,t));R.tilt=ti;R.c.lerp(V(PAD.x-RUNR,FLAT,PAD.z),io(span(A.tilt+.10,A.tilt+1.40,t)));for(let i=0;i<3;i++)R.sway[i]*=1-ti;
-  const on=t>=A.land,g=span(A.grow,A.grow+1.45,t);if(on){const d=t-A.land;R.c.y-=.16*Math.exp(-d*7)*Math.sin(d*17);}
-  R.k=k0*Math.exp(Math.log(64)*Math.pow(g,1.35));const px=PAD.x-RUNR*R.k;if(g>0)R.c.set(px,R.c.y,PAD.z);
+  const on=t>=A.land,g=span(A.grow+.22,A.grow+3.2,t);if(on){const d=t-A.land;R.c.y-=.16*Math.exp(-d*7)*Math.sin(d*17);}
+  R.k=k0*Math.exp(Math.log(230)*Math.pow(g,1.18));const px=PAD.x-RUNR*R.k;if(g>0)R.c.set(px,R.c.y,PAD.z);
   {const d=t-A.land;S.wood=smooth(1.1,.2,d);S.gone=on?-2.5+17*Math.pow(d,1.45)+4*d:-99;S.veil=on?smooth(1.0,.12,d):1;S.lamp*=S.wood}R.spin=on?lerp(8.5,2.2,smooth(A.land,A.land+.5,t)):lerp(R.spin,2.6,ti);R.glow*=1+.45*Math.exp(-Math.max(0,t-A.land)*3)*(on?1:0);
   // ---- the rabbit
   const B={P:V(0,0,0),yaw:0,ph:0,rate:0,speed:0,air:false,airT:0,vh:0,landT:9,landK:0,poseW:0,pose:null,lope:1};
@@ -86,7 +86,7 @@ export function script(t,tt,q,f0=0,b0=0){ // t: time in the scene; tt: a clock f
   else{ // from behind, and it never lets go again
     const w=span(A.wide,A.leap,t),e=io(w);c=shot(V(lerp(2.0,1.0,e)*(1-.5*po),lerp(.55,2.35,e),lerp(13.9,12.0,e)+po*3.2),V(lerp(.1,.18,e),lerp(3.9,1.55,io(span(A.tilt+.1,A.crouch+.2,t))),0),lerp(46,56,e)+14*po);hand(c,.014);
     if(t>A.leap-.1){const m=io(span(A.leap-.1,A.land+.15,t)),u=span(A.leap,A.land,t),sw=Math.sin(Math.PI*u);const pp=V(lerp(1.0,.55,m)+1.5*sw*(1-po*.6),B.P.y*.55+lerp(1.15,2.5,m)-.75*sw,B.P.z+lerp(5.2,5.6,m)-.7*sw+po*2.2);const ll=V(.15,B.P.y*lerp(.9,.55,m)+lerp(1.2,.8,m),B.P.z-lerp(3,7,m));const k=io(span(A.leap-.1,A.leap+.35,t));c.p.lerp(pp,k);c.l.lerp(ll,k);c.f=lerp(c.f,lerp(54,62,u)+12*po,k);c.up=V(-.07*sw*(1-po),1,0)}
-    if(on){const d=t-A.land;c.shake=.07*Math.exp(-d*6)*Math.sin(d*46)}}
+    if(on){const d=t-A.land;c.shake=.07*Math.exp(-d*6)*Math.sin(d*46);const h=io(span(.10,1.5,d));c.p.y+=3.4*h;c.p.z+=2.6*h;c.l.y-=.2*h}}
   S.cam=c;S.bars=(1-q)*.085*smooth(0,.7,t)*smooth(A.land+1.5,A.land+.3,t);return S}
 // before the first tap, and after the last note
 export function still(tt,o){const S=script(-9,tt,0),R=S.rec;S.rab=null;R.fill=o.fill||0;R.glow=.34+.10*Math.sin(tt*1.1)+.6*(o.fill||0);R.spin=.55+7*(o.busy||0);S.lamp=1-.35*(o.fill||0);if(o.done)R.k=1;S.cool=.12+.9*(o.fill||0);

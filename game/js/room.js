@@ -1,6 +1,6 @@
 // The room: dark wood, one lamp, and a record that floats. Its grooves fill with light; in the end it is the ground of the world.
 import*as THREE from'three';
-import{NOISE,GROOVE}from'./world.js';
+import{NOISE,GROOVE,GROW}from'./world.js';
 import{N3}from'./rabbit.js';
 import{HRT}from'./post.js';
 export const RR=4.2,RUNR=2.6;   // the record, and how far from its hole the rabbit runs
@@ -9,7 +9,7 @@ const VS=`varying vec3 vW,vN,vL;void main(){vL=position;vec4 w=modelMatrix*vec4(
 const GONE=`uniform float uGone,uVeil;uniform vec4 uRing;vec4 goneAt(vec3 w,float t){float q=length(w-uRing.xyz)+(n2(w.xz*.9+w.yy*.7)-.5)*3.2+(n2(w.zy*2.6+w.xx)-.5)*1.2-uGone;return vec4(vec3(.16,.46,1.)*exp(-max(q,0.)*.9)*1.2+vec3(.75,.92,1.)*exp(-q*q*14.)*1.8,smoothstep(-.12,.12,q));}`;
 const ALPHA={transparent:true,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor};
 export class Room{
-  constructor(){const s=this.scene=new THREE.Scene();const u=this.u={uTime:{value:0},uSpin:{value:0},uFill:{value:0},uGlow:{value:.2},uLampI:{value:1},uWood:{value:1},uK:{value:1},uLamp:{value:new THREE.Vector3(3.2,15,9)},uInv:{value:new THREE.Matrix4()},uC:{value:new THREE.Vector3()},uNor:{value:new THREE.Vector3(0,0,1)},uPx:{value:2},tLab:{value:null},tSh:{value:null},uShM:{value:new THREE.Matrix4()},uRb:{value:new THREE.Vector4(0,-99,0,0)},uRing:{value:new THREE.Vector4(0,0,9,0)},uCn:{value:.45},uGone:{value:-99},uVeil:{value:1},uFr:{value:new THREE.Vector4(-99,1,0,1)},uPl:{value:new THREE.Vector2(0,1)}};
+  constructor(){const s=this.scene=new THREE.Scene();const u=this.u={uTime:{value:0},uSpin:{value:0},uFill:{value:0},uGlow:{value:.2},uLampI:{value:1},uWood:{value:1},uK:{value:1},uLamp:{value:new THREE.Vector3(3.2,15,9)},uInv:{value:new THREE.Matrix4()},uC:{value:new THREE.Vector3()},uNor:{value:new THREE.Vector3(0,0,1)},uPx:{value:2},tLab:{value:null},tSh:{value:null},uShM:{value:new THREE.Matrix4()},uRb:{value:new THREE.Vector4(0,-99,0,0)},uRing:{value:new THREE.Vector4(0,0,9,0)},uCn:{value:.45},uGone:{value:-99},uVeil:{value:1},uForm:{value:new THREE.Vector4(-99,1,0,1)},uLand:{value:new THREE.Vector2(1,1)},uPl:{value:new THREE.Vector2(0,1)}};
     this.sh=HRT(256,256);u.tSh.value=this.sh.texture;this.shCam=new THREE.OrthographicCamera(-3,3,3,-3,.1,60);
     // boards, and what falls on them: the lamp, the record's own light, its mirror image, its shadow and the rabbit's
     const wood=/*glsl*/`float grain(vec2 p){return n2(p*vec2(.35,9.))*.6+n2(p*vec2(1.1,34.))*.3+n2(p*vec2(3.,90.))*.1;}
@@ -36,7 +36,7 @@ export class Room{
     {const v=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial({...ALPHA,uniforms:u,depthTest:false,depthWrite:false,vertexShader:`void main(){gl_Position=vec4(position.xy,0.,1.);}`,fragmentShader:`uniform float uVeil;void main(){gl_FragColor=vec4(0.,0.,0.,uVeil);}`}));v.frustumCulled=false;v.renderOrder=-10;s.add(v);this.veil=v}
     // the record itself
     const rec=this.rec=new THREE.Group();rec.matrixAutoUpdate=false;s.add(rec);
-    const top=new THREE.Mesh(new THREE.CircleGeometry(RR,200),new THREE.ShaderMaterial({...ALPHA,uniforms:u,vertexShader:VS,fragmentShader:NOISE+N3+GROOVE+/*glsl*/`uniform vec3 uLamp,uNor;uniform float uSpin,uTime,uFill,uGlow,uLampI,uK,uWood,uCn;uniform sampler2D tLab,tSh;uniform mat4 uShM;uniform vec4 uRb,uRing,uFr;uniform vec2 uPl;uniform mat3 uM;varying vec3 vW,vN,vL;
+    const top=new THREE.Mesh(new THREE.CircleGeometry(RR,200),new THREE.ShaderMaterial({...ALPHA,uniforms:u,vertexShader:VS,fragmentShader:NOISE+N3+GROOVE+/*glsl*/`uniform vec3 uLamp,uNor;uniform float uSpin,uTime,uFill,uGlow,uLampI,uK,uWood,uCn;uniform sampler2D tLab,tSh;uniform mat4 uShM;uniform vec4 uRb,uRing;`+GROW+`uniform vec2 uPl;uniform mat3 uM;varying vec3 vW,vN,vL;
       float rabSh(vec3 w){if(uRb.w<.01)return 0.;vec4 q=uShM*vec4(w,1.);vec2 c=q.xy*.5+.5;if(c.x<0.||c.y<0.||c.x>1.||c.y>1.)return 0.;float h=clamp((uRb.y-w.y)*.012,0.,.05)+.006,a=0.;for(int i=0;i<7;i++){float f=float(i)*2.4;a+=texture2D(tSh,c+vec2(cos(f),sin(f))*h*sqrt(float(i)/6.)).a;}return min(a/7.,1.)*uRb.w;}
       void main(){vec2 p=vL.xy/${RR.toFixed(1)};float r=length(p),a=atan(p.y,p.x),big=smoothstep(1.4,5.,uK);vec3 N=normalize(uNor),L=normalize(uLamp-vW),V=normalize(cameraPosition-vW),H=normalize(L+V);vec2 dir=p/max(r,1e-4);vec3 T=normalize(uM*vec3(-dir.y,dir.x,0.));
         // black vinyl: the lamp stretches across the grooves into two bright wedges
@@ -55,10 +55,7 @@ export class Room{
         if(big>0.){float q=length(vL.xy)*uK-${RUNR.toFixed(1)}*uK;vec3 gg=grooves(q,near,-a*length(vL.xy)*uK,uTime,uK);gl=mix(gl,gg,big);}
         c+=gl*uGlow+vec3(.45,.75,1.)*smoothstep(1.-.05/uK,1.-.012/uK,r)*big*.9;
         // where the land has come up through the grooves the record ends: the same border the ground itself draws (see grown() in world.js)
-        float al=1.;if(uFr.x>-50.){float du=uRing.z-vW.z,x=vW.x-uRing.x,s=uPl.x+du/uPl.y;float j=sin(s*.21+x*.13)*.5+sin(s*.083-x*.31+2.)*.5;float g=smoothstep(0.,1.,(uFr.x-abs(du)-abs(x)*.55+j*uFr.y*.22)/uFr.y);float nz=(n2(vec2(s,x)*.9)-.5)*.16+(n2(vec2(s,x)*3.1)-.5)*.10;al=1.-smoothstep(.40,.62,g+nz);if(al<.004)discard;float eg=exp(-pow((g+nz-.40)/.13,2.));c+=(vec3(.06,.26,.85)*.55+vec3(.62,.88,1.)*pow(eg,5.)*1.1)*eg*exp(-length(vec2(du,x))*.004);}
-        // the landing: a wave of light runs out through the grooves
-        {float q=length(vW-uRing.xyz*vec3(1.))-uRing.w*0.;float tt=uCn;if(tt<1.6){float R=tt*17.,ww=.35+tt*2.2,z=(q-R)/ww;c+=(vec3(.60,.86,1.)*(.35+.9*th1)*exp(-z*z)+vec3(.10,.36,1.)*exp(-max(q-R,0.)*1.5-max(R-q,0.)*.35))*exp(-tt*2.6)*.80;}}
-        al*=1.-smoothstep(40.,170.,length(vW-uRing.xyz))*big;gl_FragColor=vec4(c*al,al);}`}));top.renderOrder=-2;top.material.uniforms={...u,uM:this.uM={value:new THREE.Matrix3()}};rec.add(top);this.top=top;
+        float al=1.;if(uForm.z>.5){float du=uRing.z-vW.z,x=vW.x-uRing.x,s=uPl.x+du/uPl.y;float nz=(n2(vec2(s,x)*.9)-.5)*.16+(n2(vec2(s,x)*3.1)-.5)*.10,g=growAt(du,x,s);al=1.-smoothstep(.10,.45,g+nz);if(al<.004)discard;float eg=exp(-pow((g+nz-.12)/.13,2.));c+=(vec3(.06,.26,.85)*.55+vec3(.62,.88,1.)*pow(eg,5.)*1.1)*eg*step(.001,g);}al*=smoothstep(34.,12.,uK);gl_FragColor=vec4(c*al,al);}`}));top.renderOrder=-2;top.material.uniforms={...u,uM:this.uM={value:new THREE.Matrix3()}};rec.add(top);this.top=top;
     const rim=new THREE.Mesh(new THREE.CylinderGeometry(RR,RR*.997,.05,200,1,true),new THREE.ShaderMaterial({uniforms:u,vertexShader:VS,fragmentShader:`uniform vec3 uLamp;uniform float uGlow,uFill,uLampI;varying vec3 vW,vN;void main(){vec3 N=normalize(vN),V=normalize(cameraPosition-vW),L=normalize(uLamp-vW);float s=pow(max(dot(N,normalize(V+L)),0.),18.);gl_FragColor=vec4(vec3(.014,.012,.014)+vec3(1.,.72,.45)*s*.9*uLampI+vec3(.40,.70,1.)*uGlow*(.25+1.2*uFill),1.);}`}));rim.rotation.x=Math.PI/2;rim.position.z=-.026;rec.add(rim);this.rim=rim;
     // the liquid light around it
     const halo=new THREE.Mesh(new THREE.PlaneGeometry(RR*4.4,RR*4.4),new THREE.ShaderMaterial({uniforms:u,transparent:true,depthWrite:false,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,vertexShader:VS,fragmentShader:N3+/*glsl*/`uniform float uTime,uGlow,uFill,uSpin,uK;varying vec3 vL;void main(){vec2 p=vL.xy/${RR.toFixed(1)};float r=length(p),x=r-1.;if(x<-.01)discard;float ed=smoothstep(2.15,1.25,r);float a=atan(p.y,p.x)+uSpin*.35-x*1.7;vec2 d=vec2(cos(a),sin(a));
