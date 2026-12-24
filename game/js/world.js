@@ -58,7 +58,7 @@ export function landTex(img){const n=img.width,c=document.createElement('canvas'
   const t=new THREE.DataTexture(o,n,n,THREE.RGBAFormat,THREE.HalfFloatType);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.minFilter=THREE.LinearMipmapLinearFilter;t.magFilter=THREE.LinearFilter;t.generateMipmaps=true;t.anisotropy=4;t.needsUpdate=true;return t}
 
 export class World{
-  constructor(scene){this.scene=scene;this.g=new THREE.Group();scene.add(this.g);this.sky();this.peakMesh();this.ground();this.puffMesh();this.farMesh();this.treeMesh();const lo=matchMedia('(pointer:coarse)').matches;this.near=this.blades(lo?4000:9000,46,17,.60,.022,31);this.mid=this.blades(lo?2600:6400,126,40,1.05,.050,37);this.petal=this.petals(lo?320:620);this.streaks()}
+  constructor(scene){this.scene=scene;this.g=new THREE.Group();scene.add(this.g);this.sky();this.peakMesh();this.ground();this.puffMesh();this.farMesh();this.treeMesh();const lo=matchMedia('(pointer:coarse)').matches;this.near=this.blades(lo?5600:9000,46,17,.60,.022,31);this.mid=this.blades(lo?2600:6400,126,40,1.05,.050,37);this.petal=this.petals(lo?320:620);this.streaks()}
   setCourse(c){this.c=c;for(const k of['tPos','tQuat','tShape','tKick','tBio'])U[k].value?.dispose();U.tBio.value=dataTex(c.bio,c.rows);U.tPos.value=dataTex(c.pos,c.rows);U.tQuat.value=dataTex(c.quat,c.rows);U.tShape.value=dataTex(c.shape,c.rows);U.tKick.value=dataTex(c.kick,c.rows);U.uN.value=c.N;this.scatter(c)}
 
   sky(){const m=new THREE.ShaderMaterial({uniforms:U,depthWrite:false,depthTest:false,vertexShader:`varying vec3 vD;void main(){vec4 p=vec4(position.xy,1.,1.);vec4 v=inverse(projectionMatrix)*p;vD=(inverse(viewMatrix)*vec4(v.xyz/v.w,0.)).xyz;gl_Position=p;}`,
@@ -149,10 +149,10 @@ export class World{
         float t=position.y;vec3 p;if(id<3.5){p=root+Up*h*t*(1.-.28*min(bl,1.6)*t)+(R*lean.x+T*lean.y)*h*t*t*.85+side*position.x*w*(1.-t*.55)*(1.-fl*step(id,.5)*.55);vFl=0.;vQ=vec2(position.x,t);}
         else{if(fl<.5)return;float an0=r.z*6.28;vec2 l0=vec2(cos(an0),sin(an0))*.42+vec2(.55*gu,-.75*gu);float h0=uH*(.55+.75*fract(r.x*5.3))*mix(1.,.55,lane)*1.12*smoothstep(uL-11.,uL*.66,s-uSr)*smoothstep(1.2,3.6,dc);float sz=(.040+.026*r.w)*(uH/.6)*(1.+dc*.016);p=place(s,x,g)+Up*h0+(R*l0.x+T*l0.y)*h0*.8+(side*position.x+normalize(cross(side,view))*position.y)*sz;vFl=1.;vQ=position.xy;}
         vec2 uu=vec2(s,x),ub=vec2(uu.x*.8-uu.y*.6,uu.x*.6+uu.y*.8);float v0=.40+(textureLod(tGrs,ub/14.7+.21,3.).r-.72)*.85+(textureLod(tGrs,uu/61.+.63,2.).r-.72)*.62;float hue=clamp(r.z*.55+.25,0.,1.);
-        vP=p;float dcy=0.;vec3 cb=turf(bi,clamp(v0-.10,0.,1.),hue),ct=turf(bi,clamp(v0+.42+.12*r.x,0.,1.),hue);vC4=vec4(vFl>.5?(bi.x>.5?mix(vec3(.85,.45,.60),vec3(.95,.85,.90),step(.5,r.x)):bi.y>.5?mix(vec3(.90,.30,.04),vec3(.95,.70,.12),step(.5,r.x)):r.x<.5?vec3(.92,.92,.86):r.x<.8?vec3(.95,.74,.10):vec3(.45,.42,.85)):mix(cb,ct,t*t),mix(.45,1.,t));
+        vP=p;float dcy=0.;vec3 cb=turf(bi,clamp(v0-.10,0.,1.),hue),ct=turf(bi,clamp(v0+.42+.12*r.x,0.,1.),hue);vC4=vec4(vFl>.5?(bi.x>.5?mix(vec3(.85,.45,.60),vec3(.95,.85,.90),step(.5,r.x)):bi.y>.5?mix(vec3(.90,.30,.04),vec3(.95,.70,.12),step(.5,r.x)):r.x<.5?vec3(.92,.92,.86):r.x<.8?vec3(.95,.74,.10):vec3(.45,.42,.85)):mix(cb,ct,t*t),mix(.62,1.08,t));
         gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
       fragmentShader:LIGHT+/*glsl*/`varying vec4 vC4;varying vec3 vP;varying vec2 vQ;varying float vFl;uniform vec4 uOrb[4];void main(){vec3 V=normalize(cameraPosition-vP);float fs=pow(max(dot(-V,uSun),0.),2.5);if(vFl>.5&&length(vQ)*(1.+.22*cos(atan(vQ.y,vQ.x)*5.))>1.)discard;float t=vC4.a;
-        vec3 c=vC4.rgb*(mix(uShade,uSky,.75)*2.6*t+uSunC*(.34*t*t+fs*t*t*(.45+.55*vFl)*1.25));if(vFl>.5)c+=vC4.rgb*uSky*.6+vec3(.8,.5,.05)*smoothstep(.35,.2,length(vQ))*.5;
+        vec3 c=vC4.rgb*(mix(uShade,uSky,.75)*2.6*t+uSunC*(.42*t+fs*t*(.92+.33*vFl)));if(vFl>.5)c+=vC4.rgb*uSky*.6+vec3(.8,.5,.05)*smoothstep(.35,.2,length(vQ))*.5;
         vec3 L=uRab-vP;c+=(vC4.rgb*.9+.012)*vec3(.35,.85,1.6)*uRabI*1.0*t/(1.+dot(L,L)*.075);for(int i=0;i<4;i++){vec4 o=uOrb[i];vec3 q=o.xyz-vP;c+=(vC4.rgb+.02)*vec3(.55,1.05,1.7)*o.w*1.8*t/(1.+dot(q,q)*.13);}
         c=aerial(c,vP-cameraPosition,.00135);gl_FragColor=vec4(c*(1.-uDim*.45),1.);}`});
     const mesh=new THREE.Mesh(g,m);mesh.frustumCulled=false;mesh.renderOrder=1;this.g.add(mesh);return mesh}
