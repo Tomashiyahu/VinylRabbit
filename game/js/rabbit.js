@@ -26,7 +26,7 @@ vec4 w=modelMatrix*vec4(transformed,1.);vec3 n=normalize(mat3(modelMatrix)*objec
 float a=clamp((position.x-uB0.x)/(uB1.x-uB0.x),0.,1.);vA=a;float m=smoothstep(0.,1.,clamp(uLiq*1.7-.7*a,0.,1.));vM=m;
 if(m>0.){vec2 q=vec2(position.z,position.y-mix(uB0.y,uB1.y,.42));float r0=length(q);q=normalize(q+vec2(1e-5,1e-5));
  float u=a*a*.35+a*.65;vec3 c=along(u),T=normalize(along(u-.05)-along(u+.05)+1e-5),B=normalize(cross(T,uUp)),N=cross(B,T);
- float pf=sqrt(clamp(u/.13,0.,1.))*pow(1.-u,.72);float wv=1.+.20*sin(u*15.-uTime*26.)*(1.-u)+.16*sin(u*31.+q.x*2.-uTime*34.)+.13*sin(atan(q.y,q.x)*3.+uTime*9.+u*9.);
+ float pf=sqrt(clamp(u/.13,0.,1.))*pow(1.-u,.72);float wv=1.+.10*sin(u*11.-uTime*22.)*(1.-u)+.06*sin(u*23.+q.x*2.-uTime*30.)+.05*sin(atan(q.y,q.x)*3.+uTime*9.+u*9.);
  float R=uGirth*(pf*wv+.035)*(.82+.18*clamp(r0/.06,0.,1.6));vec3 o=B*q.x+N*q.y;w.xyz=mix(w.xyz,c+o*R,m);n=normalize(mix(n,o+T*.35*(1.-u*2.),m));}
 vP=w.xyz;vN=n;gl_Position=projectionMatrix*viewMatrix*w;}`;
 const _q=new THREE.Quaternion(),_q2=new THREE.Quaternion(),_q3=new THREE.Quaternion(),_v=new THREE.Vector3(),_a=new THREE.Quaternion(),_b=new THREE.Quaternion();
@@ -43,23 +43,22 @@ export class Rabbit{
     const SK={skinning:true};
     mesh.material=new THREE.ShaderMaterial({uniforms:this.u,vertexShader:VS,fragmentShader:N3+/*glsl*/`uniform sampler2D tFur;uniform float uTime,uLight,uGain,uFlow,uBeat;uniform vec3 uLamp,uSun,uUp;varying vec3 vN,vP,vG;varying vec2 vUv;varying float vM,vA;
       void main(){vec3 n=normalize(vN),V=normalize(cameraPosition-vP);float fc=abs(dot(n,V)),core=pow(fc,1.6),rim=1.-fc;vec3 tx=pow(texture2D(tFur,vUv).rgb,vec3(1.6));float L=dot(texture2D(tFur,vUv).rgb,vec3(.3,.59,.11));
-        // the body of light: a white heart, blue where the form turns away, the light strokes of the real fur, dark eyes and seams
-        vec3 q=vG*vec3(9.,11.,11.)+vec3(uTime*2.6,-uTime*.6,0.);float vein=pow(1.-abs(n3(q)),9.)+pow(1.-abs(n3(q*2.3+5.)),12.)*.6;
-        float w=fwidth(fc)*1.3+1e-4;float sk=(1.-smoothstep(0.,w,abs(fc-.36)))+(1.-smoothstep(0.,w,abs(fc-.16)))*.7;sk=min(sk,1.)*(.75+vein*.6);
-        float fur=pow(smoothstep(.60,.95,L),1.4),ink=smoothstep(.32,.12,L)*(1.-vM);float top=smoothstep(-.6,.9,n.y);
-        float up=dot(n,uUp)*.5+.5,lit=clamp(dot(n,normalize(uSun+uUp*.35))*.5+.5,0.,1.),str=.42+.78*fur;
-        // lit from ahead by the record: a deep blue body, silver where the light grazes the fur, a warm heart of light inside
-        vec3 c=mix(vec3(.015,.085,.42),vec3(.15,.46,1.),smoothstep(.18,.95,up*.62+lit*.42))*str;
-        c+=vec3(.80,.92,1.)*smoothstep(.50,1.,up*.55+lit*.55)*fur*.62;
-        c+=vec3(.93,.98,1.)*pow(rim,2.4)*(.30+1.5*lit*lit)+vec3(.22,.58,1.)*pow(rim,1.4)*.32;
-        c+=vec3(.30,.66,1.)*pow(core,3.)*(.14+.16*uBeat)*(.5+fur)+vec3(.55,.86,1.)*vein*(.16+.22*uFlow)+vec3(.82,.96,1.)*sk*.02;
-        c=c*(1.-ink*.86)+vec3(.02,.05,.14)*ink;
-        // the poured body: deep clear blue, a white-hot heart, and ripples of light running back along it
-        if(vM>.01){vec3 k=vec3(vA*9.+uTime*5.5,vN.x*1.6,vN.y*1.6+vN.z);float w1=n3(k),w2=n3(k*2.1+7.);float ca=pow(1.-abs(w1),6.)+.6*pow(1.-abs(w2),8.);vec3 lq=mix(vec3(.015,.10,.62),vec3(.10,.40,.95),smoothstep(.1,.95,fc))*(.38+.42*fc)*(1.05-.35*vA)+vec3(.90,.97,1.)*pow(fc,7.)*(.30-.22*vA)*(.6+.6*w1)+vec3(.70,.91,1.)*ca*.55*(.35+.65*fc)+vec3(.35,.74,1.)*pow(rim,2.4)*1.05+vec3(.9,.97,1.)*pow(rim,7.)*.7;c=mix(c,lq,smoothstep(.05,.8,vM));}
-        c*=mix(uGain*(1.+.25*uFlow),.95+.25*(uGain-1.),vM);
+        // a body of light: silver where the record touches it, clear azure in its own shade, the strokes of the real fur and the dark of the eyes still there.
+        // Only the side that faces the light has a bright edge: an even outline all around is what makes a thing look like glass
+        float fur=smoothstep(.42,.95,L),ink=smoothstep(.34,.13,L)*(1.-vM);
+        float up=dot(n,uUp)*.5+.5,sl=clamp(dot(n,normalize(uSun+uUp*.55))*.62+.38,0.,1.),form=up*.58+sl*.42;
+        vec3 q=vG*vec3(8.,10.,10.)+vec3(uTime*2.2,-uTime*.6,0.);float w0=n3(q),vein=pow(1.-abs(w0),8.);
+        vec3 c=mix(vec3(.010,.050,.36),vec3(.060,.255,.86),smoothstep(.12,.62,form));c=mix(c,vec3(.66,.84,1.),smoothstep(.52,1.02,form+.12*fur)*(.30+.70*fur));c*=.48+.58*fur;
+        c+=vec3(.12,.42,1.)*pow(fc,2.2)*(.10+.12*uBeat+.08*w0)+vec3(.40,.76,1.)*vein*(.10+.14*uFlow)*(.4+.6*fc);
+        c+=vec3(.92,.98,1.)*pow(rim,3.2)*smoothstep(.40,.95,sl)*1.25+vec3(.07,.34,1.)*pow(rim,1.8)*.34;
+        c=c*(1.-ink*.90)+vec3(.012,.035,.12)*ink;float al=1.;
+        // poured into the air it is a stream of pure light: burning at the heart, thinning to blue, and gone at the edges
+        if(vM>.01){vec3 k=vec3(vA*7.+uTime*5.,vN.x*1.3,vN.y*1.3+vN.z);float w1=n3(k),w2=n3(k*2.3+7.),hd=clamp(1.-vA,0.,1.);float silk=pow(1.-abs(w1),5.)*.7+pow(1.-abs(w2),7.)*.5;
+          vec3 lq=mix(vec3(.02,.13,.80),vec3(.10,.42,1.),fc)*(.45+.65*fc)+vec3(.55,.83,1.)*silk*fc*(.30+.35*hd)+vec3(1.)*pow(fc,2.6)*(.12+1.05*hd*hd)+vec3(.30,.66,1.)*pow(hd,9.)*.9;float la=smoothstep(.03,.50,fc)*(1.-.72*min(vA*vA,1.));float km=smoothstep(.05,.8,vM);c=mix(c,lq*la,km);al=mix(1.,la*.26,km);}
+        c*=mix(uGain*(.96+.16*uFlow),.92+.22*(uGain-1.),vM);
         // the ordinary rabbit in the lamplit room
         vec3 l=normalize(uLamp);float d=clamp(dot(n,l)*.62+.38,0.,1.);vec3 f=tx*(vec3(1.,.74,.48)*d*d*1.25+vec3(.05,.07,.13)*(1.-d)*1.2)+vec3(1.,.78,.55)*pow(rim,3.)*.35*smoothstep(-.3,.6,dot(n,l));
-        c=mix(f,c,smoothstep(0.,1.,uLight*1.5-.25+.35*n3(vG*6.+uTime*.3)));gl_FragColor=vec4(c,1.);}`});
+        c=mix(f,c,smoothstep(0.,1.,uLight*1.5-.25+.35*n3(vG*6.+uTime*.3)));gl_FragColor=vec4(c,al);}`,transparent:true,depthWrite:true,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor});mesh.renderOrder=9.5;
     // what the body pours into the flame: R = light, G = heat, B = outline
     const mm=new THREE.ShaderMaterial({uniforms:this.u,vertexShader:VS,fragmentShader:N3+/*glsl*/`uniform float uTime;uniform vec3 uB0,uB1;uniform vec4 uBase;varying vec3 vN,vP,vG;varying vec2 vUv;varying float vM,vA;
       void main(){vec3 n=normalize(vN),V=normalize(cameraPosition-vP);float along=clamp((vG.x-uB0.x)/(uB1.x-uB0.x),0.,1.),top=clamp((vG.y-uB0.y)/(uB1.y-uB0.y),0.,1.);float front=1.-smoothstep(.2,.6,along),ears=smoothstep(.66,.86,top)*(1.-smoothstep(.3,.55,along));

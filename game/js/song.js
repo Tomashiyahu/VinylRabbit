@@ -61,18 +61,38 @@ export function envelopes(x,sr){const n=Math.floor(x.length/sr*60),h=sr/60,b=new
   for(let i=0;i<n;i++){let s=0,q=0;const j0=Math.floor(i*h),j1=Math.floor((i+1)*h);for(let j=j0;j<j1;j++){const v=x[j];l1+=(v-l1)*k;l2+=(l1-l2)*k;s+=l2*l2;q+=v*v}b[i]=Math.sqrt(s/(j1-j0));a[i]=Math.sqrt(q/(j1-j0));mb=Math.max(mb,b[i]);ma=Math.max(ma,a[i])}
   for(let i=0;i<n;i++){b[i]/=mb;a[i]/=ma}return{bass:b,all:a}}
 
-// ---- the chart. Every orb lies one slide to the left or right of the one before it. That is all there is to read.
-export const STEP=5.0,REACH=.42,LATE=.20;
-export function makeChart(song,moves){
-  const B=song.beat,r=rng(77),pos=t=>Math.round((t-song.t0)/B*8),secAt=t=>{const b=(t-song.t0)/(4*B);return song.sections.find(s=>b>=s.from-1e-3&&b<s.to-1e-3)||song.sections[song.sections.length-1]};
-  const kicks=moves.filter(m=>m.type==='kick'),flight=t=>kicks.find(m=>t>m.t+.05&&t<m.t+m.air*B-.12);
-  const C=song.onsets.map(o=>{const p=pos(o.t),q=((p%32)+32)%32,t=song.t0+p*B/8;return{t,dur:o.dur,pitch:o.pitch,k:secAt(t).kind,fl:flight(t),w:(o.str||1)+(q===0?1:q%16===0?.7:q%8===0?.5:q%4===0?.25:0)+Math.min(1,o.dur/B)*.5}}).filter(o=>o.t>song.t0+1.6&&o.t<song.dur-(song.tail||3.2));
-  // three layers of density: the first is always there, the others appear while you are flying high
-  const lay=[[1.30,.70],[.86,.52],[.60,.42]],slow={intro:1.35,break:1.25,outro:1.5},P=[];
-  lay.forEach(([g,f],i)=>{for(const c of[...C].sort((a,b)=>b.w-a.w)){if(c.tier)continue;const G=(c.fl?f:g)*(slow[c.k]||1);if(P.every(p=>Math.abs(p.t-c.t)>=G-.012)){c.tier=i+1;P.push(c)}}});
-  P.sort((a,b)=>a.t-b.t);let last=74,dir=1,run=0;
-  return P.map((c,i)=>{const jump=Math.abs(c.pitch-last);let d=c.pitch>last?1:c.pitch<last?-1:-dir;if(c.fl)d=-dir;else if(run>=1&&d===dir&&r()<.7)d=-d;run=d===dir?run+1:0;dir=d;last=c.pitch;
-    return{i,t:c.t,d,wd:clamp(.72+jump*.085,.74,1.45),pitch:c.pitch,tier:c.tier,air:!!c.fl,dur:c.dur,hy:c.fl?clamp((c.pitch-74)*.34,-2.2,3):clamp((c.pitch-72)*.12,0,1.1),st:0,x:null}})}
+// ---- the chart: what comes toward you, and when.
+// A figure is a handful of orbs that fly in from the record and stop around the rabbit at different heights, to be drawn through in one stroke.
+// Beads are small lights lying on the ground; pipes are long tunnels of light with beads of their own inside.
+export function makeChart(song,moves,o={}){
+  const X=o.X??6.8,Y=o.Y??9.2,B=song.beat,r=rng(77),pos=t=>Math.round((t-song.t0)/B*8),grid=p=>song.t0+p*B/8;
+  const C=song.onsets.map(q=>{const p=pos(q.t),k=((p%32)+32)%32;return{p,t:grid(p),pitch:q.pitch,w:(q.str||1)+(k%8===0?.5:k%4===0?.3:0)+Math.min(1,q.dur/B)*.4}});
+  // the n strongest notes of the tune between a and b, not too close together; where the tune is silent, the beat fills in
+  const pick=(a,b,n,gap)=>{const P=[],ok=t=>P.every(q=>Math.abs(q.t-t)>=gap-.012);for(const c of C.filter(c=>c.t>=a-.02&&c.t<=b+.02).sort((p,q)=>q.w-p.w))if(P.length<n&&ok(c.t))P.push(c);
+    for(const st of[4,2])for(let p=Math.ceil((a-song.t0)/B*8/st-.01)*st;P.length<n&&grid(p)<=b+.02;p+=st)if(ok(grid(p)))P.push({t:grid(p),pitch:74});return P.sort((p,q)=>p.t-q.t)};
+  // shapes to draw, each from a low corner to a high one. x: -1..1, y: 0..1
+  const SH={
+    rise:u=>[-.85+1.7*u,.10+.90*u],
+    arc:u=>[-.95*Math.cos(Math.PI*u*.92),.08+.92*Math.sin(Math.PI*.5*Math.min(1,u*1.12))],
+    zig:(u,i)=>[(i%2?.78:-.78)*(1-.25*u),.10+.90*u],
+    swoop:u=>[-.95+1.8*u,.62-1.5*u+2.0*u*u-.12*Math.sin(Math.PI*u)],
+    ring:u=>{const a=2.7+5.15*u;return[.9*Math.cos(a),.54+.48*Math.sin(a)]},
+    peak:u=>[-.9+1.75*u,.12+.88*(u<.55?u/.55*.86:.86-.55*Math.sin((u-.55)/.45*Math.PI)*.7+.14*(u-.55)/.45)],
+    bolt:(u,i)=>[[-.75,.55,-.15,.85,.2,-.6][i%6],.08+.92*Math.pow(u,.85)]};
+  const order={2:['rise'],3:['rise','arc','swoop','bolt'],4:['arc','zig','rise','peak','bolt'],5:['ring','zig','arc','peak','bolt'],6:['ring','zig','peak','arc']};
+  const notes=[],figs=[],beads=[],tubes=[];let side=1,nf=0,ne={};
+  for(const m of moves){
+    if(m.type==='fig'){const span=m.e-m.t,gap=Math.max(.25,.44*B),n=clamp(Math.min(m.n,Math.floor(span/gap+.05)+1),2,6),T=pick(m.t,m.e,n,gap);if(T.length<2)continue;const k=T.length,L=order[Math.min(6,k)],q=m.shape||L[(ne[k]=(ne[k]??-1)+1)%L.length];side=-side;
+      const top=Y*lerp(.62,1,m.s??.8),lo=2.7,P=T.map((c,i)=>{const[x,y]=SH[q](i/(k-1),i);return{x:x*X*side*lerp(.8,1,m.s??.8),y:lo+(top-lo)*clamp(y,0,1.04)}});
+      for(let z=0;z<6;z++)for(let i=1;i<k;i++){const a=P[i-1],b=P[i],dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy),e=(3.3-d)*.5;if(e>0){const g=Math.abs(dx)<.05?side:dx/d;b.x=clamp(b.x+(g||side)*e*1.4,-X,X);a.x=clamp(a.x-(g||side)*e*1.4,-X,X);b.y+=e*.4}}
+      const f={i:nf++,t:T[0].t,last:T[k-1].t,end:T[k-1].t+(m.dwell??1.0),n:k,got:0,left:k,shape:q,N:[],lo:Math.min(...P.map(p=>p.y)),hi:Math.max(...P.map(p=>p.y)),cx:(Math.min(...P.map(p=>p.x))+Math.max(...P.map(p=>p.x)))/2,big:!!m.big};
+      T.forEach((c,i)=>{const o={i:notes.length,k:'orb',t:c.t,x:P[i].x,y:P[i].y,pitch:c.pitch,f,j:i,st:0,w:1};f.N.push(o);notes.push(o)});figs.push(f)}
+    else if(m.type==='beads'){const d=B/4,n=Math.round((m.e-m.t)/d);for(let i=0;i<=n;i++){const u=i/Math.max(1,n),t=m.t+i*d;beads.push({k:'bead',t,x:clamp(m.x0+m.amp*Math.sin(Math.PI*2*(m.turns*u+m.ph)),-m.lim,m.lim),st:0,w:.2})}}
+    else if(m.type==='tube'){const f=r()*6.28,wx=Math.min(X*.9,5.5),L=m.e-m.t,sd=side;const tb={i:tubes.length,t0:m.t,t1:m.e,B:[],
+        // the pipe swings from side to side and rolls up and down around the arc of the leap it was laid on
+        off:t=>{const u=clamp((t-m.t)/L,0,1),k=smooth(0,.16,u);return[sd*wx*Math.sin(Math.PI*2*(L/(4.2*B))*u*.5)*k*(1-.35*u),4.4+2.6*Math.sin(Math.PI*2*(L/(4*B))*u*.75+.0)*k+3.6*smooth(.62,1,u)]}};
+      let a=f;for(let q=Math.ceil((m.t+.45*B-song.t0)/B*2);song.t0+q*B/2<m.e-.25*B;q++){a+=(q%4<2?1:-1)*(.7+r()*.5);tb.B.push({k:'glint',t:song.t0+q*B/2,ox:1.35*Math.cos(a),oy:1.35*Math.sin(a),st:0,w:.4})}tubes.push(tb)}}
+  return{notes,figs,beads,tubes,total:notes.length+beads.reduce((a,b)=>a+b.w,0)+tubes.reduce((a,t)=>a+t.B.reduce((p,q)=>p+q.w,0),0)}}
 
 // the latest event before t in a sorted list of [time, strength]
 export const since=(A,t)=>{let a=0,b=A.length;while(a<b){const m=(a+b)>>1;if(A[m][0]<=t)a=m+1;else b=m}return a-1};

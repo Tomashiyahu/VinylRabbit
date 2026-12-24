@@ -19,7 +19,7 @@ float hills(vec4 sh,float s,float x){float a=abs(x),w=smoothstep(sh.y*1.10,sh.y+
   return w*sh.w*((h1-.38)*25.+(h2-.45)*11.+(h3-.5)*3.4+smoothstep(24.,70.,a)*6.)-sh.z*pow(smoothstep(58.,112.,a),1.6)*(46.+60.*h1);}
 float swell(float s,float a,float W){float w=smoothstep(W*1.12,W+17.,a);if(w<=0.)return 0.;float d=abs(s-uSr)+a*.35,r=0.;for(int i=0;i<3;i++){float q=(uKicks[i].x-d/290.)/.060;r+=uKicks[i].y*exp(-q*q);}return w*(r*2.7*exp(-d*.0042)+sin(s*.10-uTime*6.5+a*.07)*uBass*.8);}
 float land(vec4 sh,vec4 k,float s,float x){return pipe(sh,k,x)+hills(sh,s,x)+swell(s,abs(x),sh.y)-(1.-sh.z)*(smoothstep(10.,15.,abs(x))*5.+smoothstep(12.,50.,abs(x))*66.);}
-float chasm(float s,float x){float a=abs(x);float w=smoothstep(11.,40.,a);return fx(tPos,s+w*((textureLod(tG,vec2(x/118.,.37+floor(s/400.)*.17),4.).b-.5)*74.+(textureLod(tG,vec2(x/37.,.81),3.).b-.5)*22.)).w;}
+float chasm(float s,float x){float a=abs(x);float w=smoothstep(11.,40.,a);return fx(tPos,s+w*((textureLod(tG,vec2(x/118.,.37+s*.000425),5.).b-.5)*62.+(textureLod(tG,vec2(x/61.,.81),4.5).b-.5)*9.)).w;}
 vec3 place(float s,float x,float h){vec4 p=fx(tPos,s),q=normalize(fx(tQuat,s));return uK*(p.xyz-uCr)+qr(q,vec3(x,h,0.));}
 `;
 export const LIGHT=/*glsl*/`
@@ -111,7 +111,7 @@ export class World{
         c+=dropGlow(length(vP-cameraPosition))*(.25+.9*hh)*(1.-lane*.5);
         s=vC.x;for(int i=0;i<4;i++){vec4 r=uRip[i];if(r.z<1.6&&r.z>=0.){float q=length(vec2((s-r.x)*uK,x-r.y)),w=.8+r.z*3.2,rr=r.z*30.*(1.-r.z*.22);float g=exp(-pow((q-rr)/w,2.))*exp(-r.z*2.6)*r.w;c+=vec3(.45,.8,1.)*g*(.25+.9*hh)*.62;}}
         c*=mix(vec3(.62,.70,.86),vec3(.52,.62,.80),lane);c=aerial(c,vP-cameraPosition,.0017);{vec3 rd=normalize(vP-cameraPosition);c=mix(c,haze(vec3(rd.x,max(rd.y,-.03),rd.z)),smoothstep(480.,860.,vC.x-uSr));c=mix(c,haze(rd)*.8,smoothstep(45.,103.,vG));}
-        gl_FragColor=vec4(c*(1.-uDim*.45),1.);}`});
+        float al=1.-smoothstep(48.,102.,vG);gl_FragColor=vec4(c*(1.-uDim*.45)*al,al);}`,transparent:true,depthWrite:true,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor});
     const mesh=new THREE.Mesh(g,m);mesh.frustumCulled=false;mesh.renderOrder=0;this.g.add(mesh);this.groundMesh=mesh}
 
   // items live in small textures; each frame draws only the slice around the rabbit, far to near
@@ -175,10 +175,10 @@ export class World{
   // light dust that hangs in the air and turns into streaks with speed
   streaks(){const N=520,g=new THREE.InstancedBufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array([-1,0,0,1,0,0,1,1,0,-1,1,0]),3));g.setIndex([0,1,2,0,2,3]);const a=new Float32Array(N*4),r=rng(3);for(let i=0;i<N;i++){const an=r()*Math.PI,R=5+r()*r()*34;a.set([r()*150,Math.cos(an)*R,1+Math.sin(an)*R*.75,r()],i*4)}g.setAttribute('aI',new THREE.InstancedBufferAttribute(a,4));g.instanceCount=N;
     const m=new THREE.ShaderMaterial({uniforms:U,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,vertexShader:RAIL+`attribute vec4 aI;uniform float uSpeed;varying vec2 vQ;varying float vA;
-      void main(){float s=uSr-12.+mod(aI.x-uSr*(.96+.0*aI.w),150.);float x=aI.y+sin(uTime*.5+aI.w*30.)*.7,h=aI.z+sin(uTime*.7+aI.w*50.)*.5;float len=.05+uSpeed*uSpeed*5.5;vec4 sh=fx(tShape,s);h+=pipe(sh,vec4(0.),min(abs(x),14.));
-        vec3 A=place(s,x,h),B=place(s+len,x,h);vec4 a=viewMatrix*vec4(A,1.),b=viewMatrix*vec4(B,1.);vec4 c=mix(a,b,position.y);vec2 d=b.xy/-b.z-a.xy/-a.z;vec2 n=normalize(vec2(-d.y,d.x)+1e-5);float w=.028+.012*aI.w;c.xy+=n*position.x*w;c.xy+=normalize(d+1e-5)*(position.y-.5)*w*2.;
-        vQ=vec2(position.x,position.y*2.-1.);vA=smoothstep(140.,70.,-c.z)*smoothstep(1.,5.,-c.z)*(.35+.65*aI.w)*(.5+.5*uSpeed);gl_Position=c.z>-.4?vec4(2.):projectionMatrix*c;}`,
-      fragmentShader:`varying vec2 vQ;varying float vA;void main(){float r=max(0.,1.-vQ.x*vQ.x)*smoothstep(1.,.2,abs(vQ.y));gl_FragColor=vec4(vec3(.62,.84,1.)*r*r*vA*.9,1.);}`});
+      void main(){float s=uSr-12.+mod(aI.x-uSr*(.96+.0*aI.w),150.);float x=aI.y+sin(uTime*.5+aI.w*30.)*.7,h=aI.z+sin(uTime*.7+aI.w*50.)*.5;float len=.05+uSpeed*uSpeed*1.7;vec4 sh=fx(tShape,s);h+=pipe(sh,vec4(0.),min(abs(x),14.));
+        vec3 A=place(s,x,h),B=place(s+len,x,h);vec4 a=viewMatrix*vec4(A,1.),b=viewMatrix*vec4(B,1.);vec4 c=mix(a,b,position.y);vec2 d=b.xy/-b.z-a.xy/-a.z;vec2 n=normalize(vec2(-d.y,d.x)+1e-5);float w=.034+.016*aI.w;c.xy+=n*position.x*w;c.xy+=normalize(d+1e-5)*(position.y-.5)*w*2.;
+        vQ=vec2(position.x,position.y*2.-1.);vA=smoothstep(140.,70.,-c.z)*smoothstep(3.,16.,-c.z)*(.35+.65*aI.w)*(.5+.5*uSpeed);gl_Position=c.z>-.4?vec4(2.):projectionMatrix*c;}`,
+      fragmentShader:`varying vec2 vQ;varying float vA;void main(){float r=max(0.,1.-vQ.x*vQ.x)*smoothstep(1.,.2,abs(vQ.y));gl_FragColor=vec4(vec3(.62,.84,1.)*r*r*vA*.5,1.);}`});
     const mesh=new THREE.Mesh(g,m);mesh.frustumCulled=false;mesh.renderOrder=8;this.g.add(mesh);this.streakMesh=mesh}
 
   update(s){this.uBase.value=Math.floor(s/6)*6;World.slice(this.puffs,s-9,s+420);World.slice(this.far,s-160,s+2900)}

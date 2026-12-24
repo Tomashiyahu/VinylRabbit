@@ -1,57 +1,91 @@
-// One run. Two directions, nothing else: left and right. Near an orb on that side, the slide becomes a pull —
-// the rabbit turns to liquid light and arrives exactly on the beat. Every lip throws it into the air by itself.
-import{STEP,REACH,LATE,clamp,lerp,smooth}from'./song.js';
+// One run. The rabbit goes where your finger goes: along the ground when you drag to the side, up into the air as light when you draw
+// through the orbs that hang around it. Where the stroke ends it is thrown higher still, and falls back into the world on the beat.
+// x = metres to the side, c = height of the rabbit's heart above the course (the ground, or the arc of a leap), y = the same for its paws.
+import{clamp,lerp,smooth}from'./song.js';
 import{Body}from'./course.js';
+export const FEET=1.2,REACH=2.4,EARLY=.36;
 export class Run{
-  constructor(course,notes,o={}){this.c=course;this.N=notes;this.step=o.step||STEP;for(const n of notes){n.st=0;n.x=null;n.xs=null;n.cT=0}this.body=new Body(course);this.cur=0;this.nx=0;this.vis=[];this.aim=null;this.surf=0;this.x=0;this.vx=0;this.lift=0;this.vl=0;this.lat=0;
-    this.keys={};this.want=null;this.dash=null;this.flow=.3;this.flowS=.3;this.K=.96;this.chain=0;this.best=0;this.got=0;this.seen=0;this.surges=0;this.liq=0;this.liqT=0;this.hitT=9;this.dashT=9;this.dir=0;this.err=[];this.adj=0;this.ev=[];this.dim=0;this.t=-3}
+  constructor(course,chart,o={}){this.c=course;this.F=chart.figs;this.B=chart.beads;this.P=chart.tubes;this.total=chart.total;this.body=new Body(course);
+    this.x=0;this.vx=0;this.y=0;this.base=0;this.H=0;this.mode='run';this.near=[];this.gx=0;this.gc=FEET;this.vc=0;this.bx=0;this.bc=FEET;this.path=[];this.up=0;this.abs=false;this.hold=false;this.letgo=false;this.kx=0;this.ky=0;this.ax=this.ac=0;this.bvx=this.bvc=0;this.debt=null;
+    this.charge=true;this.hang=0;this.rel=null;this.fl=null;this.tube=null;this.ox=this.oy=this.tx=this.ty=0;this.fi=0;this.bi=0;this.cur=null;this.stage=0;this.lim=12;
+    this.flow=.3;this.flowS=.3;this.K=.96;this.chain=0;this.best=0;this.got=0;this.orbs=0;this.full=0;this.figs=0;this.on=0;this.w1=0;this.w0=0;this.liq=0;this.hitT=9;this.sp=0;this.lat=0;this.vh=0;this.airT=0;this.dim=0;this.ev=[];this.t=-3}
+  get cc(){return this.y+FEET}
+  get aloft(){return this.body.air||this.mode==='tube'||this.y-this.fy>.5}
   emit(type,o={}){this.ev.push({type,...o})}
-  // how far to the side one may go here: ridges are narrow
-  room(t){const c=this.c,z=c.get4(c.shape,c.s(t),this._s||(this._s=[0,0,0,0]));return Math.min(z[1]*1.16,lerp(9.5,15,z[2]))}   // canyon walls can be ridden
-  // the next few seconds are written into the world: which orbs appear (more when you fly high) and where they lie
-  place(t){const N=this.N;const lvl=this.flow>.80?3:this.flow>.48?2:1;while(this.nx<N.length&&N[this.nx].t<t+3.4){const n=N[this.nx++];n.vis=n.tier<=lvl;if(!n.vis){n.st=9;continue}
-      const L=this.vis,p=L[L.length-1],ref=p&&n.t-p.t<6?p.x:0,lim=Math.min(this.room(n.t)-1,11.5),w=this.step*n.wd;let q=ref+n.d*w;n.sd=n.d;if(Math.abs(q)>lim){const o=ref-n.d*w;if(Math.abs(o)<=lim){q=o;n.sd=-n.d}else q=clamp(q,-lim,lim)}n.x=n.xs=q;n.fix=true;L.push(n);if(L.length>40)L.shift()}}
-  // the river: the melody laid along the way. It rests where the last orb was, wanders through long notes, and bends into the next one
-  river(t){const L=this.vis;let p=null,q=null;for(let i=L.length-1;i>=0;i--){if(L[i].t<=t){p=L[i];q=L[i+1]||null;break}}if(!p)q=L[0]||null;let x=p?p.x:0;const a=p?p.t:-3,b=(q?q.t:a+6)-.36,g=b-a;
-    if(g>.7&&t>a&&t<b){const k=Math.max(1,Math.round(g/1.15)),u=(t-a)/g,sd=x>1?-1:x<-1?1:(p&&p.i%2?1:-1);x+=sd*Math.min(4.6,g*1.9)*this.step/STEP*Math.sin(Math.PI*k*u)*(k%2||k===1?1:1)*Math.sin(Math.PI*Math.min(1,u*1.0))**.5}
-    if(q)x=lerp(x,q.x,smooth(q.t-.36,q.t,t));return x}
-  find(dir,tj,far=REACH){let b=null;for(let i=this.cur;i<this.N.length;i++){const n=this.N[i];if(n.t>tj+far)break;if(n.st!==0||n.x===null||n.t<tj-LATE)continue;const dx=n.x-this.x;if(dir===0||Math.abs(dx)<1.3||Math.sign(dx)===dir){if(!b)b=n}}return b}
-  press(dir,t){this.keys[dir]=true;const tj=t-this.adj;if(this.dash&&this.dash.n&&this.dash.t1-t>.03){this.want={dir,t,q:true};return}if(this.dash&&this.dash.n)this.arrive(t);
-    const n=this.find(dir,tj);if(n)return this.pull(n,t,n.t-tj);
-    if(this.find(dir,tj,.62))this.want={dir,t};
-    if(dir){const lim=this.room(t),x1=clamp(this.x+dir*this.step*.56,-lim,lim);this.dash={n:null,x0:this.x,l0:this.lift,x1,l1:0,t0:t,t1:t+.13,p:1};this.dir=dir;this.dashT=0;this.vx=dir*15;const air=this.body.air&&this.body.airT>.12&&this.body.tL-t>.45;if(!air)this.liqT=Math.max(this.liqT,.10);this.emit('slide',{dir,air})}}
-  release(dir){this.keys[dir]=false}
-  // the magnet: pressed early, it gathers speed; pressed on the beat, it snaps
-  pull(n,t,lead){n.st=2;n.press=lead;const T=Math.max(.085,lead);this.dash={n,x0:this.x,l0:this.lift,x1:n.x,l1:n.lh??0,t0:t,t1:t+T,p:lead>.085?1+1.5*smooth(.085,.34,lead):.42};this.dir=Math.sign(n.x-this.x)||n.sd||n.d;this.dashT=0;this.want=null;this.emit('pull',{n,T});this.dim=0}
-  arrive(t){const d=this.dash,n=d.n;this.dash=null;this.x=d.x1;this.lift=d.l1;this.vl=0;this.vx=n?this.dir*5:0;if(n)this.catch(n,t,n.press)}
-  catch(n,t,lead){n.st=1;n.cT=t;const surge=lead!==undefined&&Math.abs(lead)<=.085;n.g=surge;this.got++;this.seen++;if(surge)this.surges++;this.chain++;this.best=Math.max(this.best,this.chain);this.flow=clamp(this.flow+(surge?.062:lead===undefined?.018:.036),0,1);this.hitT=0;this.liqT=Math.max(this.liqT,.10);
-    if(lead!==undefined&&Math.abs(lead)<.17){this.err.push(-lead);if(this.err.length>14)this.err.shift();if(this.err.length>=8){const m=[...this.err].sort((p,q)=>p-q)[this.err.length>>1];this.adj=clamp(this.adj+m*.04,-.05,.12)}}
-    let nx=null;for(let i=n.i+1;i<this.N.length;i++){const q=this.N[i];if(q.vis!==false&&q.st===0){nx=q;break}}
-    const gap=nx?nx.t-t:9;if(this.chain>1&&gap<.60)this.liqT=Math.max(this.liqT,gap);
-    this.emit('catch',{n,surge})}
-  update(t,dt){const N=this.N,tj=t-this.adj;this.t=t;this.place(t);const X=this.X=this.river(t);
-    // the magnet also answers a held key, and a press that came a touch too soon
-    if(!this.dash||!this.dash.n){let dir=null;if(this.want){if(t-this.want.t<.34)dir=this.want.dir;else this.want=null}if(dir===null&&!this.dash&&this.keys[-1]!==this.keys[1])dir=this.keys[-1]?-1:this.keys[1]?1:null;if(dir===null&&!this.dash&&this.aim!==null&&Math.abs(this.aim-this.x)>.9)dir=Math.sign(this.aim-this.x);if(dir!==null){const n=this.find(dir,tj,.24);if(n)this.pull(n,t,n.t-tj)}}
-    if(this.dash){const d=this.dash,u=clamp((t-d.t0)/(d.t1-d.t0),0,1),e=Math.pow(u,d.p),x0=this.x;this.x=lerp(d.x0,d.x1,e);this.lift=lerp(d.l0,d.l1,e);if(u>=1){if(d.n)this.arrive(t);else this.dash=null}}
-    else{ // steering: quick to answer, slow to forget. Walls swing you back, and the river gently draws you along
-      const key=(this.keys[1]?1:0)-(this.keys[-1]?1:0),air=this.body.air,s=this.c.s(t);let ax;
-      if(this.aim!==null){const to=clamp((this.aim-this.x)*12,-46,46);ax=clamp((to-this.vx)*22,-520,520)}
-      else if(key)ax=clamp((key*21-this.vx)*10,-190,190);
-      else{const sl=air?0:clamp(this.c.ground(s,this.x+.5)-this.c.ground(s,this.x-.5),-1.3,1.3),dx=X-this.x,near=t>0?smooth(5.2,2.2,Math.abs(dx)):0;ax=-this.vx*(air?2.2:3.0)-sl*30*(1-near*.6)+near*(dx*26-this.vx*5.5)}
-      this.vx+=ax*dt;this.x+=this.vx*dt;if(t<0||this.body.kick&&this.body.kick.final)this.x*=Math.exp(-dt*2);
-      const w=this.body.air?4.2:9,e=this.lift,k=Math.exp(-w*dt),q=this.vl+w*e;this.lift=(e+q*dt)*k;this.vl=(this.vl-w*q*dt)*k}
-    const lim=this.room(t);if(Math.abs(this.x)>lim){this.x=clamp(this.x,-lim,lim);this.vx*=Math.exp(-dt*20)}
-    // orbs that went by: brushing one is enough to drink it
-    while(this.cur<N.length){const n=N[this.cur];if(n.st===0&&n.vis){if(tj>=n.t&&Math.abs(n.x-this.x)<(this.aim!==null?2.6:1.9)&&!this.dash)this.catch(n,t);else if(tj>n.t+LATE){n.st=-1;n.cT=t;this.seen++;this.chain=0;this.flow=clamp(this.flow-.045,0,1);this.dim=1;this.emit('gone',{n})}else break}else if(n.st===0||n.st===2)break;this.cur++}
-    const on1=t>0&&!this.dash&&Math.abs(X-this.x)<1.9?1:0;this.surf+=(on1-this.surf)*(1-Math.exp(-dt*7));this.flow=clamp(this.flow+dt*.016*this.surf,0,1);
-    const px=this.px??this.x;this.px=this.x;const lv=dt>0?(this.x-px)/dt:0;this.lat+=(clamp(lv,-60,60)-this.lat)*(1-Math.exp(-dt*26));this.dashT+=dt;this.hitT+=dt;
-    this.body.step(t,dt,this.x);if(this.body.ev)this.emit(this.body.ev,{k:this.body.impact});
-    this.liqT=Math.max(0,this.liqT-dt);const on=this.dash&&this.dash.n||this.liqT>0?1:0;this.liq+=(on-this.liq)*(1-Math.exp(-dt*(on?30:8.5)));this.dim*=Math.exp(-dt*(this.chain>0?8:1.1));
-    this.flow=clamp(this.flow-dt*.007,0,1);this.flowS+=(this.flow-this.flowS)*(1-Math.exp(-dt*1.7));const Kt=.94+.34*this.flowS;this.K+=(Kt-this.K)*(1-Math.exp(-dt*1.3))}
-  get share(){return this.seen?Math.min(1,this.got/this.seen):0}
+  // how far to the side one may go here: ridges are narrow, canyon walls can be ridden
+  room(t){const c=this.c,z=c.get4(c.shape,c.s(t),this._s||(this._s=[0,0,0,0]));return Math.min(z[1]*1.16,lerp(9.5,14,z[2]))}
+  floor(t,x){const g=this.c.ground(this.c.s(t),x)-this.body.h;return this.body.air?Math.max(0,g):g}
+  live(n,t){return n.st===0&&t>n.t-EARLY&&t<n.f.end}
+  get waiting(){const f=this.cur;return !!f&&f.left>0&&this.t<f.end&&this.t>f.t-.5}
+
+  // ---- the hand. Everything ends up here: a drag, the mouse, keys, a stick — as a small step of the brush
+  move(dx,dc,t){if(!dx&&!dc)return;this.ax+=dx;this.ac+=dc;
+    if(this.mode==='tube'){this.tx+=dx*.8;this.ty+=dc*.8;const l=Math.hypot(this.tx,this.ty);if(l>1.4){this.tx*=1.4/l;this.ty*=1.4/l}return}
+    if(this.debt){const d=this.debt,l=Math.hypot(d.x,d.c),m=Math.hypot(dx,dc),a=(dx*d.x+dc*d.c)/(l||1);if(t-d.t<.3&&a>m*.55&&l>.05){const k=Math.min(a,l);dx-=d.x/l*k;dc-=d.c/l*k;d.x*=1-k/l;d.c*=1-k/l}else this.debt=null}
+    const x0=this.bx,c0=this.bc;this.bx=clamp(this.bx+dx,-this.lim,this.lim);
+    if(this.mode==='draw')this.bc=clamp(this.bc+dc,this.fy+FEET*.8,this.waiting?14:7);
+    else{ // on the ground a slow wobble of the thumb means nothing; a clear pull upward lifts off
+      this.up=Math.max(0,this.up+dc);this.bc=this.cc;const w=this.waiting;if(this.up>(w?.5:1.1)&&(w||this.charge)){const u=this.up;this.lift(t);this.bc=clamp(this.cc+u,FEET*.8,w?14:7)}}
+    this.sweep(x0,this.mode==='draw'?c0:this.bc,this.bx,this.bc,t)}
+  // a pointer that is always somewhere (the mouse): the rabbit goes to it
+  to(x,c,press,t){this.abs=true;if(this.mode==='tube'){const o=this.tube.off(t);this.tx=x-o[0];this.ty=c-o[1];const l=Math.hypot(this.tx,this.ty);if(l>1.4){this.tx*=1.4/l;this.ty*=1.4/l}return}
+    const free=this.mode==='draw'||this.waiting||press;if(!free||this.mode==='fall'&&!this.waiting)c=this.bc;else if(this.mode!=='draw'&&c>this.cc+.9&&(this.waiting||this.charge)){this.lift(t)}
+    this.move(clamp(x,-this.lim,this.lim)-this.bx,this.mode==='draw'?c-this.bc:0,t)}
+  down(t){this.hold=true;this.letgo=false;this.abs=false;if(this.mode!=='draw'){this.bx=this.x;this.bc=this.cc}else{const p=this.path[this.path.length-1];if(p){this.bx=p.x;this.bc=p.c}}this.up=0;this.debt=null}
+  release(){this.hold=false;this.letgo=true;this.up=0;this.debt=null}
+  // a key or a tap: reach for the light that lies in that direction
+  tap(dx,dc,t){const l=Math.hypot(dx,dc)||1;dx/=l;dc/=l;this.letgo=false;if(this.mode==='tube')return;const q=this.path.filter(p=>p.n).pop(),n=this.aim(q?q.x:this.x,q?q.c:this.cc,dx,dc,.42,13,t);if(n)this.queue(n,t);else if(dc>.5&&this.mode!=='draw'&&this.charge){this.lift(t);this.bc=this.cc+3.4;this.path.push({x:this.bx,c:this.bc})}}
+  aim(x,c,dx,dc,cos,far,t){let b=null,bs=1e9;const f=this.cur;if(!f)return null;for(const n of f.N){if(!this.live(n,t))continue;const ex=n.x-x,ec=n.y-c,d=Math.hypot(ex,ec);if(d<.01||d>far)continue;const k=(ex*dx+ec*dc)/d;if(k<cos)continue;const s=d*(1+2.2*(1-k));if(s<bs){bs=s;b=n}}return b}
+  // which orbs does this piece of the stroke pass through?
+  sweep(x0,c0,x1,c1,t){const f=this.cur,h=[];if(f)for(const n of f.N){if(!this.live(n,t))continue;const dx=x1-x0,dc=c1-c0,l=dx*dx+dc*dc,u=l>1e-6?clamp(((n.x-x0)*dx+(n.y-c0)*dc)/l,0,1):1;if(Math.hypot(x0+dx*u-n.x,c0+dc*u-n.y)<REACH)h.push([u,n])}
+    h.sort((a,b)=>a[0]-b[0]);for(const[,n]of h)this.queue(n,t);
+    if(this.mode==='draw'){const q=this.path[this.path.length-1];if(q&&q.n&&Math.hypot(q.x-x1,q.c-c1)<REACH*.85)return;if(q&&!q.n&&this.path.length>1&&Math.hypot(q.x-x1,q.c-c1)<.3){q.x=x1;q.c=c1}else this.path.push({x:x1,c:c1});if(this.path.length>60)this.path.shift()}}
+  queue(n,t){if(this.mode!=='draw')this.lift(t);n.st=2;this.path=this.path.filter((p,i)=>p.n||i<this.path.length-1||Math.hypot(p.x-n.x,p.c-n.y)>1.2);this.path.push({x:n.x,c:n.y,n})}
+  lift(t){const from=this.mode;this.mode='draw';this.path=[];this.bc=this.cc;this.hang=.5;this.charge=false;this.up=0;this.debt=null;this.rel=null;this.fl=null;this.near=[];this.gx=this.x;this.gc=this.cc;this.vc=clamp(this.vh,-10,10)*.3;this.emit('lift',{from})}
+
+  // ---- the stroke is a road: the rabbit pours along it, quicker the further behind it is
+  follow(dt,t){let L=0,px=this.gx,pc=this.gc;for(const p of this.path){L+=Math.hypot(p.x-px,p.c-pc);px=p.x;pc=p.c}
+    let st=clamp(L*(1-Math.exp(-dt/.048)),Math.min(L,5*dt),140*dt),x=this.gx,c=this.gc;while(this.path.length){const p=this.path[0],d=Math.hypot(p.x-x,p.c-c);if(d<=st+1e-4){st-=d;x=p.x;c=p.c;this.path.shift();if(p.n)this.near.push(p.n)}else{if(st>0){x+=(p.x-x)*st/d;c+=(p.c-c)*st/d}break}}
+    this.gx=x;this.gc=c;const w=52,k=Math.exp(-w*dt),ex=this.x-x,ec=this.cc-c,qx=this.vx+w*ex,qc=this.vc+w*ec;this.x=x+(ex+qx*dt)*k;this.y=c+(ec+qc*dt)*k-FEET;this.vx=(this.vx-w*qx*dt)*k;this.vc=(this.vc-w*qc*dt)*k;
+    // an orb is taken as the body sweeps through it
+    for(let i=0;i<this.near.length;i++){const n=this.near[i],d=Math.hypot(this.x-n.x,this.cc-n.y);if(d<.75||d>(n.d??99)){this.near.splice(i--,1);this.catch(n,t)}else n.d=d}}
+  catch(n,t){n.st=1;n.cT=t;const f=n.f;f.left--;f.got++;this.orbs++;this.got++;this.w1+=n.w;this.w0+=n.w;const on=Math.abs(t-n.t)<.13;if(on)this.on++;this.chain++;this.best=Math.max(this.best,this.chain);this.flow=clamp(this.flow+(on?.055:.04),0,1);this.hitT=0;this.hang=f.left?.6:.09;this.charge=true;const full=f.left===0&&f.got===f.n;if(full){this.full++;this.flow=clamp(this.flow+.05,0,1)}if(!f.left&&!f.done){f.done=true;this.figs++}this.emit('catch',{n,on,full})}
+  // the end of a stroke: thrown up from there, then gravity, then the ground exactly on a beat
+  burst(t,big=0){const b=this.body,B=this.c.song.beat,z=this.c.song.t0,h=Math.max(.01,this.y-this.fy),G=40,f=this.cur||this.last,v=big||(this.hitT<.6&&f?7.5+f.got*.9:3.5),need=(v+Math.sqrt(v*v+2*G*h))/G;let tL;
+    if(b.air&&b.tL-t>=need*.9)tL=b.tL;else{tL=z+Math.ceil((t+need-z)/B*2)*B/2;const k=this.c.kicks.find(k=>k.t>t+.1);if(k&&tL>k.t-.1&&k.t-.12-t>=need*.8)tL=k.t-.12}
+    const T=tL-t,v0=clamp(.5*G*T-h/T,v*.75,18),g=2*(h+v0*T)/(T*T);this.fl={t0:t,y0:this.y,fy:this.fy,v0,g,tL,h:this.y+v0*v0/(2*g)};this.mode='fall';this.path=[];this.bx=clamp(this.x+clamp(this.lat*.05,-2.6,2.6),-this.lim,this.lim);this.vx=clamp(this.lat,-20,20);this.stage=0;this.emit('burst',{big:!!big,n:f?f.got:0,h:this.fl.h,T,strong:this.hitT<.6||!!big})}
+
+  update(t,dt){const b=this.body,c=this.c;this.t=t;const px=this.x,pH=this.H,pc=this.cc;b.step(t,dt,0);this.base=b.h;const ev=b.ev;this.lim=this.room(t);this.fy=this.floor(t,this.x);
+    // what is in play
+    {let f=this.F[this.fi];while(f&&(f.done&&this.mode!=='draw'||t>f.end)){if(f.N.some(n=>n.st===2)&&t<f.end+.4&&this.mode==='draw')break;for(const n of f.N)if(n.st===0||n.st===2){if(n.st===2&&(this.near.includes(n)||this.path.some(p=>p.n===n))&&t<f.end+.4)continue;n.st=-1;n.cT=t;this.w0+=n.w;this.orbs++;this.chain=0;this.flow=clamp(this.flow-.03,0,1);this.dim=Math.min(1,this.dim+.4);this.emit('gone',{n})}if(!f.done){f.done=true;this.figs++}this.last=f;f=this.F[++this.fi]}this.cur=f&&t>f.t-1.6?f:null;this.stage=f&&t>f.t-.80&&(!f.done||this.mode==='draw')&&this.mode!=='tube'?1:0}
+    if(this.kx||this.ky)this.move(this.kx*19*dt,this.ky*21*dt,t);
+    {const k=1-Math.exp(-dt*32);this.bvx+=(this.ax/dt-this.bvx)*k;this.bvc+=(this.ac/dt-this.bvc)*k;this.ax=this.ac=0;this.up*=Math.exp(-dt*3.4)}
+    // a flick toward a light is enough: the magnet does the rest
+    if(this.mode!=='tube'&&this.cur&&!this.path.some(p=>p.n)){const v=Math.hypot(this.bvx,this.bvc);if(v>15){const n=this.aim(this.bx,this.bc,this.bvx/v,this.bvc/v,.80,9.5,t);if(n){const d={x:n.x-this.bx,c:n.y-this.bc,t};this.queue(n,t);if(!this.abs){this.bx=n.x;this.bc=n.y;this.debt=d}}}
+      // and a light that arrives right beside the rabbit is simply taken
+      if(this.mode!=='tube')for(const n of this.cur.N)if(this.live(n,t)&&t>n.t-.05&&Math.hypot(n.x-this.x,n.y-this.cc)<REACH*.95){this.queue(n,t);if(!this.abs){this.bx=n.x;this.bc=n.y}break}}
+    const spring=(w)=>{const e=this.x-this.bx,k=Math.exp(-w*dt),q=this.vx+w*e;this.x=this.bx+(e+q*dt)*k;this.vx=(this.vx-w*q*dt)*k};
+    if(this.mode!=='tube')for(const p of this.P){if(t<p.t0)break;if(t<p.t1-.6&&!p.miss){const o=p.off(t);if(Math.abs(this.x-o[0])<10&&Math.abs(this.cc-o[1])<10){this.mode='tube';this.tube=p;this.ox=this.x-o[0];this.oy=this.cc-o[1];this.tx=this.ty=0;this.path=[];this.rel=this.fl=null;this.tubeT=t;this.emit('enter',{p})}break}}
+    if(this.mode==='run'){spring(24);this.fy=this.floor(t,this.x);if(ev==='launch'){this.rel=this.fy>.05||this.y>.05?{y:this.y,t0:t,t1:b.tL}:null;this.emit('launch',{A:b.tL-t})}
+      this.y=this.fy;if(this.rel&&b.air){const u=clamp((t-this.rel.t0)/(this.rel.t1-this.rel.t0),0,1);this.y=Math.max(this.fy,this.rel.y*(1-u)*(1-u))}
+      if(ev==='land'){this.rel=null;this.charge=true;this.emit('land',{k:b.impact})}this.bc=this.cc}
+    else if(this.mode==='draw'){this.follow(dt,t);this.fy=this.floor(t,this.x);if(this.y<this.fy)this.y=this.fy;
+      const w=this.waiting;if(!w)this.hang-=dt;else this.hang=Math.max(this.hang,.12);if(!this.near.length&&!this.path.some(p=>p.n)&&(this.hang<=0||this.letgo&&!this.path.length&&this.hitT>.05))this.burst(t)}
+    else if(this.mode==='fall'){spring(15);this.fy=this.floor(t,this.x);const q=this.fl,u=t-q.t0;this.y=q.y0+q.v0*u-.5*q.g*u*u+(this.fy-q.fy)*smooth(0,q.tL-q.t0,u);this.bc=this.cc;if(u>.1&&(this.y<=this.fy||t>=q.tL)){this.y=this.fy;this.mode='run';this.charge=true;this.rel=null;if(!b.air)this.emit('land',{k:clamp((q.g*u-q.v0)/20,.4,1.7),high:true})}}
+    else{const p=this.tube,o=p.off(t),k=1-Math.exp(-dt*11);if(!this.hold&&!this.abs){this.tx*=Math.exp(-dt*2.4);this.ty*=Math.exp(-dt*2.4)}this.ox+=(this.tx-this.ox)*k;this.oy+=(this.ty-this.oy)*k;this.x=o[0]+this.ox;this.y=o[1]+this.oy-FEET;this.fy=this.floor(t,this.x);this.bx=this.x;this.bc=this.cc;this.flow=clamp(this.flow+dt*.03,0,1);
+      if(t>=p.t1){this.tube=null;this.charge=true;this.hitT=0;this.cur=this.cur;this.burst(t,12);this.emit('exit',{p})}}
+    // small lights: the ones on the ground, and the ones inside the pipes
+    while(this.bi<this.B.length&&t>=this.B[this.bi].t){const n=this.B[this.bi++];this.w0+=n.w;if(Math.abs(this.x-n.x)<2.2&&this.y-this.fy<2.8&&this.mode!=='tube'){n.st=1;n.cT=t;this.w1+=n.w;this.flow=clamp(this.flow+.008,0,1);this.emit('bead',{n})}else n.st=-1}
+    for(const p of this.P){if(p.t0>t)break;for(const n of p.B)if(n.st===0&&t>=n.t){this.w0+=n.w;if(this.mode==='tube'&&this.tube===p&&Math.hypot(this.ox-n.ox,this.oy-n.oy)<1.35){n.st=1;n.cT=t;this.w1+=n.w;this.flow=clamp(this.flow+.02,0,1);this.emit('bead',{n,tube:true})}else n.st=-1}}
+    // how it feels from outside
+    this.H=this.base+this.y;const ts=t<0?1:0;if(ts){this.bx*=Math.exp(-dt*2)}
+    const lv=(this.x-px)/dt,cv=(this.cc-pc)/dt;this.lat+=(clamp(lv,-60,60)-this.lat)*(1-Math.exp(-dt*24));this.vh+=(clamp((this.H-pH)/dt,-90,90)-this.vh)*(1-Math.exp(-dt*22));const mv=this.mode==='draw'?Math.hypot(lv,cv):0;this.sp+=(mv-this.sp)*(1-Math.exp(-dt*(mv>this.sp?34:16)));this.hitT+=dt;
+    this.airT=this.aloft?this.airT+dt:0;const on=this.mode==='tube'||this.mode==='draw'&&this.sp>11?1:0;this.liq+=(on-this.liq)*(1-Math.exp(-dt*(on?26:7.5)));
+    this.dim*=Math.exp(-dt*1.6);this.flow=clamp(this.flow-dt*.009,0,1);this.flowS+=(this.flow-this.flowS)*(1-Math.exp(-dt*1.7));const Kt=.94+.34*this.flowS;this.K+=(Kt-this.K)*(1-Math.exp(-dt*1.3))}
+  get share(){return this.w0?Math.min(1,this.w1/this.w0):0}
 }
-// a player that never tires: for tests
-export class Auto{constructor(run,sd=0,skip=0){this.r=run;this.sd=sd;this.skip=skip;this.q=null;this.n=null;this.rel=null}
-  step(t){const r=this.r;if(this.rel&&t>=this.rel.t){r.release(this.rel.d,t);this.rel=null}
-    if(!this.n||this.n.st!==0){this.n=null;for(let i=r.cur;i<r.N.length&&r.N[i].t<t+1;i++){const n=r.N[i];if(n.st===0&&n.vis&&n.fix&&!n.no){if(Math.random()<this.skip){n.no=1;continue}this.n=n;this.q=n.t-.03+(Math.random()+Math.random()+Math.random()-1.5)*this.sd;break}}}
-    if(this.n&&t>=this.q){const d=Math.sign(this.n.x-r.x)||1;r.press(d,t);this.rel={d,t:t+.07};this.n.no=1;this.n=null}}}
+// a hand that never tires: for tests. sp = speed of the hand (m/s), late = reaction (s), wob = how far it misses (m)
+export class Auto{constructor(run,o={}){this.r=run;this.v=o.v??48;this.late=o.late??0;this.wob=o.wob??0;this.k=0;run.hold=true}
+  step(t,dt=1/60){const r=this.r;let gx=null,gc=null,v=this.v;if(r.mode==='tube'){const n=r.tube.B.find(n=>n.st===0&&n.t<t+.5);if(n)r.move((n.ox-r.tx)*.2,(n.oy-r.ty)*.2,t);return}
+    const f=r.cur,n=f&&f.N.find(n=>n.st===0&&t>n.t-.10+this.late&&t<f.end);if(n){gx=n.x+this.wob*Math.sin(n.i*7);gc=n.y+this.wob*Math.cos(n.i*5)}else if(!f||t<f.t-.4){const q=r.B.slice(r.bi,r.bi+3).find(n=>n.t<t+.5);if(q){gx=q.x;v=20}}
+    if(gx!==null){const dx=gx-r.bx,dc=gc===null?0:gc-(r.mode==='draw'?r.bc:r.cc),l=Math.hypot(dx,dc),s=Math.min(1,v*dt/(l||1));if(l>.05)r.move(dx*s,dc*s,t)}}}

@@ -4,40 +4,49 @@ import{lerp,clamp,smooth,rng}from'./song.js';
 export const DS=1,TW=1024,G=34,LANES=[-12,-4,4,12];
 const SPEED={intro:46,verse:60,build:66,drop:88,drop2:96,break:54,outro:72};
 
-// what happens where. One long run down the sky: rollers, canyons, knife ridges, and leaps over nothing.
+// what happens where. One long run down the sky: rollers, canyons, ridges, and leaps over nothing with a handful of stars in the middle of them.
 export function planMoves(song){
-  const B=song.beat,bar=4*B,T=(b,q=0)=>song.t0+b*bar+q*B,M=[],r=rng(11);let side=1,n4=0;
+  const B=song.beat,bar=4*B,T=(b,q=0)=>song.t0+b*bar+q*B,M=[],r=rng(11);let side=1,n4=0;const quick=bar<2.15;
   // how high a flight of a given length goes (metres) — long ones hang
   const apex=a=>4.0*Math.pow(a*B,1.32);
   const kick=(b,q,air,o={})=>M.push({type:'kick',t:T(b,q),air,h:o.h??clamp(1.5+air*B*2.1,1.8,7.5),apex:(o.k||1)*apex(air),...o});
   const turn=(b,q,n,a)=>M.push({type:'turn',t:T(b,q),e:T(b,q+n),a:a*side});
   const set=(type,b,q,v)=>M.push({type,t:T(b,q),v});
+  const fig=(b,q0,q1,n,s,o={})=>M.push({type:'fig',t:T(b,q0),e:T(b,q1),n,s,...o});
+  // small lights on the ground, laid in a curve to swing along
+  const beads=(b,q0,q1,amp,turns=.5,lim=9.5)=>M.push({type:'beads',t:T(b,q0),e:T(b,q1),amp:amp*side,turns,ph:0,x0:0,lim});
   const S={
-    // rollers: hop, hop, and a longer one, straight down the hill
-    rush(b,f){set('wall',b,0,[15,.85]);set('pipe',b,0,3.2);set('pitch',b,0,-9*f);kick(b,0,1);kick(b,2,1.5);side=-side;turn(b,0,4,14)},
-    hop(b,f){set('wall',b,0,[14,1.1]);set('pipe',b,0,3.6);set('pitch',b,0,-7*f);kick(b,0,2);set('pitch',b,.6,-19*f);set('pitch',b,2.2,-6*f);side=-side;turn(b,1,3,22)},
-    // a canyon of cloud: tall walls close by, one hard swing each way, arches on the beat
-    canyon(b,f){set('wall',b,0,[11.5,1.75]);set('pipe',b,0,6.4);set('pitch',b,0,-12*f);side=-side;turn(b,0,2,44);side=-side;turn(b,2,2,40);{const sn=(song.events?.snare||[]).filter(q=>q[0]>T(b,.2)&&q[0]<T(b,3.9)&&q[1]>.5).map(q=>q[0]);for(const t of sn.length>1&&sn.length<7?sn:[T(b,1),T(b,2),T(b,3)])M.push({type:'arch',t})}kick(b,2.25,1.25)},
-    // the land ends. The other side is far below
-    leap(b,f,air=3){set('wall',b,0,[16,.9]);set('pipe',b,0,2.6);set('pitch',b,-1,-2);kick(b,0,air,{gap:true});set('pitch',b,.4,-27*f);set('pitch',b,air-.8,-9*f);side=-side;turn(b,.5,air,26)},
+    // rollers down the hill, a line of lights to swing along, one small hop
+    run(b,f){set('wall',b,0,[15,.85]);set('pipe',b,0,3.2);set('pitch',b,0,-9*f);side=-side;turn(b,0,4,16);beads(b,.25,1.75,6.5,.5);kick(b,2,1);side=-side;beads(b,3,3.75,5,.4);side=-side},
+    hop(b,f){set('wall',b,0,[14,1.1]);set('pipe',b,0,3.4);set('pitch',b,0,-7*f);kick(b,0,2);fig(b,.5,1.5,3,.50);set('pitch',b,.6,-19*f);set('pitch',b,2.2,-6*f);side=-side;turn(b,1,3,20)},
+    // a canyon of cloud: swing from wall to wall
+    canyon(b,f){set('wall',b,0,[11.5,1.75]);set('pipe',b,0,6.4);set('pitch',b,0,-12*f);side=-side;turn(b,0,2,40);side=-side;turn(b,2,2,36);beads(b,.25,3.5,9.2,1.0,9.6);
+      {const sn=(song.events?.snare||[]).filter(q=>q[0]>T(b,.2)&&q[0]<T(b,3.9)&&q[1]>.5).map(q=>q[0]);for(const t of sn.length>1&&sn.length<7?sn:[T(b,1),T(b,2),T(b,3)])M.push({type:'arch',t})}},
+    // the land ends. The other side is far below, and there are stars in between
+    leap(b,f,n=4,air=3){set('wall',b,0,[16,.9]);set('pipe',b,0,2.6);set('pitch',b,-1,-2);kick(b,0,air,{gap:true});fig(b,.5,2,n,.85);set('pitch',b,.4,-25*f);set('pitch',b,air-.8,-9*f);side=-side;turn(b,.5,air,22)},
     // a road along the top of a ridge, with nothing on either side
-    ridge(b,f){set('wall',b,0,[14,.8]);set('pipe',b,0,.8);set('ridge',b,0,.20);set('ridge',b,4,1);set('pitch',b,0,-6*f);side=-side;turn(b,0,4,34);kick(b,1,1);kick(b,2.5,1)}};
-  const phrase={rush:['rush','hop','canyon','leap'],high:['canyon','leap','ridge','hop'],wild:['hop','canyon','rush','leap']};
+    ridge(b,f){set('wall',b,0,[14,.8]);set('pipe',b,0,.8);set('ridge',b,0,.20);set('ridge',b,4,1);set('pitch',b,0,-6*f);side=-side;turn(b,0,4,30);beads(b,.25,1,3.5,.3,6);kick(b,1.5,1.5);fig(b,2,3,3,.6)},
+    // a leap into a long pipe of light, out of its far end, and down
+    tube(b,f,n=2){const air=n*4-.5;set('wall',b,0,[17,.9]);set('pipe',b,0,2.4);set('pitch',b,-1,-2);kick(b,0,air,{gap:true,k:clamp(4.6/(air*B),.55,1)});M.push({type:'tube',t:T(b,1),e:T(b,air-2.0)});set('pitch',b,.6,-17*f);set('pitch',b,air-1.2,-7*f);side=-side;turn(b,1,air-2,46)}};
+  const phrase={a:['leap','canyon','tube','','hop','leap','run','leap'],b:['leap','ridge','leap','canyon','tube','','leap','hop'],d:['canyon','leap','tube','','leap','hop','leap','run','leap','canyon','leap','ridge'],q:['run','leap','canyon','hop','tube','','run','leap']};
+  const play=(seq,from,to,f,j=0)=>{for(let i=from;i<to;i++,j++){let k=seq[j%seq.length];if(!k)k='run';if(k==='tube'){const nb=quick?3:2;if(i+nb<=to){S.tube(i,f,nb);i+=nb-1;j++;continue}k='hop'}S[k](i,f)}};
   let drops=0;
-  song.sections.forEach((s,si)=>{const n=s.to-s.from,a=s.from,next=song.sections[si+1]?.kind;let k=s.kind==='drop2'?'drop':s.kind;
-    const play=(seq,f)=>{for(let i=0;i<n;i++)if(!M.some(m=>m.hold&&T(a+i)<m.hold))S[seq[i%seq.length]](a+i,f)};
-    if(k==='intro'){for(let i=0;i<n;i++)i%2?S.hop(a+i,.9):S.rush(a+i,.8)}
-    else if(k==='verse')play(phrase[n4++%2?'high':'rush'],1);
-    else if(k==='build'){for(let i=0;i<n;i++){set('wall',a+i,0,[14,1]);set('pipe',a+i,0,2.4);set('pitch',a+i,0,lerp(-4,9,i/Math.max(1,n-1)));if(i<n-1){kick(a+i,0,1);kick(a+i,2,1)}}if(n>=3)set('ridge',a+n-1,0,.24);if(n>=3)set('ridge',a+n,0,1)}
-    else if(k==='drop'){drops++;const big=song.sections[si-1]?.kind==='build'||drops===1;let i=0;if(big){const air=Math.min(6,4.2/B);set('wall',a,0,[17,1.0]);set('pipe',a,0,2.4);kick(a,0,air,{gap:true,k:1.15,h:7.5});set('pitch',a,.4,-34);set('pitch',a,air-1,-12);set('pitch',a,air+1,-9);i=Math.ceil(air/4)}
-      const seq=['canyon','leap','rush','ridge','hop','canyon','leap','hop'];for(let j=0;i<n;i++,j++)S[seq[(j+(drops-1)*3)%8]](a+i,1.15)}
-    else if(k==='break'){for(let i=0;i<n;i+=2){const air=Math.min(6,4.4/B);if(i+1<n){set('wall',a+i,0,[17,.7]);set('pipe',a+i,0,2);set('pitch',a+i,-.5,0);kick(a+i,0,air,{gap:i%4===0,k:.95});set('pitch',a+i,.5,-15);set('pitch',a+i,air-1,-4);side=-side;turn(a+i,0,7,40)}else S.hop(a+i,.8)}}
-    else{for(let i=0;i<n;i++)i%2?S.rush(a+i,.7):S.hop(a+i,.8)}
+  song.sections.forEach((s,si)=>{const n=s.to-s.from,a=s.from;const k=s.kind==='drop2'?'drop':s.kind;
+    if(k==='intro'){for(let i=0;i<n;i++)i%2?S.hop(a+i,.9):S.run(a+i,.8)}
+    else if(k==='verse')play(quick?phrase.q:phrase[n4++%2?'b':'a'],a,a+n,1);
+    else if(k==='build'){for(let i=0;i<n;i++){set('wall',a+i,0,[14,1]);set('pipe',a+i,0,2.4);set('pitch',a+i,0,lerp(-4,9,i/Math.max(1,n-1)));if(i<n-1){if(i%2){kick(a+i,0,1.5);fig(a+i,.5,2,quick?3:4,.7)}else{side=-side;beads(a+i,.25,3.5,7,.9);kick(a+i,2,1)}}else beads(a+i,.25,2.25,5,.5)}if(n>=3)set('ridge',a+n-1,0,.24);if(n>=3)set('ridge',a+n,0,1)}
+    else if(k==='drop'){drops++;const big=song.sections[si-1]?.kind==='build'||drops===1;let i=0;if(big){const air=Math.min(6,4.2/B);set('wall',a,0,[17,1.0]);set('pipe',a,0,2.4);kick(a,0,air,{gap:true,k:1.15,h:7.5});fig(a,1,Math.min(air-2,4),6,1,{big:true,shape:drops%2?'ring':'zig'});set('pitch',a,.4,-34);set('pitch',a,air-1,-12);set('pitch',a,air+1,-9);i=Math.ceil(air/4)}
+      play(quick?phrase.q:phrase.d,a+i,a+n,1.15,(drops-1)*4)}
+    else if(k==='break'){for(let i=0;i<n;i+=2){if(i+1<n){if(i%4===0&&!quick)S.tube(a+i,.8,2);else{const air=Math.min(6,4.4/B);set('wall',a+i,0,[17,.7]);set('pipe',a+i,0,2);set('pitch',a+i,-.5,0);kick(a+i,0,air,{gap:true,k:.95});fig(a+i,1,Math.min(air-2,4),5,1,{big:true});set('pitch',a+i,.5,-15);set('pitch',a+i,air-1,-4);side=-side;turn(a+i,0,7,40)}}else S.hop(a+i,.8)}}
+    else{for(let i=0;i<n;i++)i%2?S.hop(a+i,.8):S.run(a+i,.7)}
   });
   // no two launches on top of each other; the very last one flies into the record
   const E=song.dur-(song.tail||3.2),end0=T(Math.round((E-song.t0)/B/1)/4);let end=-9;
   const ks=M.filter(m=>m.type==='kick').sort((p,q)=>p.t-q.t);for(const m of ks){if(m.t<end+.42*B||m.t+m.air*B>end0-.4*B)m.dead=true;else end=m.t+m.air*B}
   M.push({type:'kick',t:end0,air:Math.ceil((song.dur-end0+3)/B),h:7,apex:46,gap:true,final:true});M.push({type:'pitch',t:end0-1.5*B,v:4},{type:'pitch',t:end0+.3,v:2},{type:'pipe',t:end0-3*B,v:2},{type:'wall',t:end0-3*B,v:[16,.8]},{type:'ridge',t:end0-3*B,v:1});
+  // the things to catch never crowd each other either
+  {let e=song.t0+.6;for(const m of M.filter(m=>m.type==='fig'||m.type==='tube').sort((p,q)=>p.t-q.t)){if(m.t<e||m.e>end0-1.1)m.dead=true;else e=m.e+(m.type==='tube'?1.1:.85)}
+    const F=M.filter(m=>!m.dead&&(m.type==='fig'||m.type==='tube'));for(const m of M)if(m.type==='beads'){for(const f of F){if(m.t<f.t&&m.e>f.t-.12)m.e=f.t-.12;if(m.t>=f.t&&m.t<f.e+1.0)m.t=f.e+1.0}if(m.e-m.t<.45||m.e>end0-.3||m.t<song.t0)m.dead=true}}
   return M.filter(m=>!m.dead&&(m.t<end0+1||m.final)).sort((p,q)=>p.t-q.t);
 }
 
