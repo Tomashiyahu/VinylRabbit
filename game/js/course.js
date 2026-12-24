@@ -50,6 +50,8 @@ export function planMoves(song){
   return M.filter(m=>!m.dead&&(m.t<end0+1||m.final)).sort((p,q)=>p.t-q.t);
 }
 
+// which country each part of the song runs through: green meadow, blossoming trees, golden autumn. A build already leads into the land of its drop.
+export function landsOf(song){let v=0,d=0;const S=song.sections,drop=()=>['bloom','gold'][d%2],L=S.map((s,i)=>{const k=s.kind.replace(/\d/,'');if(k==='verse')return['meadow','bloom','gold','meadow'][v++%4];if(k==='drop')return[drop(),d++][0];if(k==='build')return S[i+1]&&S[i+1].kind.startsWith('drop')?drop():'meadow';if(k==='break')return'dusk';if(k==='outro')return'bloom';return'meadow'});return L}
 const qmul=(a,b)=>[a[3]*b[0]+a[0]*b[3]+a[1]*b[2]-a[2]*b[1],a[3]*b[1]-a[0]*b[2]+a[1]*b[3]+a[2]*b[0],a[3]*b[2]+a[0]*b[1]-a[1]*b[0]+a[2]*b[3],a[3]*b[3]-a[0]*b[0]-a[1]*b[1]-a[2]*b[2]];
 const qax=(x,y,z,a)=>{const s=Math.sin(a/2);return[x*s,y*s,z*s,Math.cos(a/2)]};
 export const qrot=(q,v)=>{const[x,y,z,w]=q,[a,b,c]=v,ix=w*a+y*c-z*b,iy=w*b+z*a-x*c,iz=w*c+x*b-y*a,iw=-x*a-y*b-z*c;return[ix*w-iw*x-iy*z+iz*y,iy*w-iw*y-iz*x+ix*z,iz*w-iw*z-ix*y+iy*x]};
@@ -64,7 +66,7 @@ export class Course{
     for(let pass=0;pass<2;pass++){let v=V[0];const k=1-Math.exp(-1/120/0.5);for(let i=0;i<n;i++){v+=(V[i]-v)*k;V[i]=v}v=V[n-1];for(let i=n-1;i>=0;i--){v+=(V[i]-v)*k;V[i]=v}}
     for(let i=1;i<n;i++)S[i]=S[i-1]+V[i]/120;this.V=V;this.S=S;this.nT=n;this.len=S[n-1];
     const N=this.N=Math.ceil(this.len/DS)+2;this.rows=Math.ceil(N/TW);const sz=TW*this.rows*4;
-    this.pos=new Float32Array(sz);this.quat=new Float32Array(sz);this.shape=new Float32Array(sz);this.kick=new Float32Array(sz);
+    this.pos=new Float32Array(sz);this.quat=new Float32Array(sz);this.shape=new Float32Array(sz);this.bio=new Float32Array(sz);this.kick=new Float32Array(sz);
     // ---- control curves
     const pit=new Float64Array(N),yaw=new Float64Array(N),roll=new Float64Array(N),bet=new Float64Array(N),dep=new Float64Array(N),reach=new Float64Array(N).fill(1);
     const D=Math.PI/180;
@@ -82,6 +84,10 @@ export class Course{
       const t=qrot(q,[0,0,-1]);T3.push(t);this.pos.set([P[0],P[1],P[2],0],i*4);this.quat.set(q,i*4);P=[P[0]+t[0]*DS,P[1]+t[1]*DS,P[2]+t[2]*DS]}
     this.ku=new Float32Array(N);for(let i=1;i<N-1;i++){const u=qrot([...this.quat.subarray(i*4,i*4+4)],[0,1,0]);this.ku[i]=((T3[i+1][0]-T3[i-1][0])*u[0]+(T3[i+1][1]-T3[i-1][1])*u[1]+(T3[i+1][2]-T3[i-1][2])*u[2])/(2*DS)}
     for(let i=0;i<N;i++){const s=i*DS;this.shape.set([dep[i],wid[i],reach[i],rou[i]*(1+.25*Math.sin(s*.011))],i*4)}
+    // ---- the country: how much blossom, how much autumn, and on each side mountains that rise or land that falls away into the clouds
+    {const L=this.lands=landsOf(song),bl=new Float64Array(N),go=new Float64Array(N),mL=new Float64Array(N),mR=new Float64Array(N);const edge=song.sections.map(s=>this.s(song.t0+s.from*4*B-.6));for(let i=0,j=0;i<N;i++){while(j<edge.length-1&&edge[j+1]<=i)j++;bl[i]=L[j]==='bloom'?1:0;go[i]=L[j]==='gold'?1:0;const s=i*DS;mL[i]=.30+.85*Math.sin(s*.0041+.4)+.35*Math.sin(s*.0113);mR[i]=.30+.85*Math.sin(s*.0037+3.4)+.35*Math.sin(s*.0127+2)}
+      for(const m of moves){if(m.type==='wall'&&m.v[1]>1.5){const a=this.s(m.t),b=this.s(m.t+4*B);for(let i=Math.floor(a);i<Math.min(N,b);i++){mL[i]=Math.max(mL[i],1.0);mR[i]=Math.max(mR[i],.9)}}}
+      soften(bl,34);soften(go,34);soften(mL,40);soften(mR,40);for(let i=0;i<N;i++)this.bio.set([bl[i],go[i],clamp(mL[i],-1,1.2),clamp(mR[i],-1,1.2)],i*4)}
     // ---- kickers: a curved ramp up to a lip that sits exactly on the beat, then a soft hump to come down on
     this.kicks=moves.filter(m=>m.type==='kick');this.gaps=[];
     for(const m of this.kicks){const v=this.v(m.t),sL=this.s(m.t),A=m.air*B,vy=4*Math.max(1.2,m.apex-m.h*.5)/A,Lr=clamp(1.7*m.h*v/vy,20,85),sE=this.s(m.t+A);m.s=sL;m.vy=m.final?44:vy;m.Lr=Lr;m.sE=sE;

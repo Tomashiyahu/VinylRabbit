@@ -39,16 +39,16 @@ export class Rabbit{
     const gltf=await new Promise((res,rej)=>new GLTFLoader().parse(buf,'',res,rej));this.gltf=gltf;
     const fur=tex(await loadImage(base+'fur.jpg'),{an:4});
     this.root=new THREE.Group();this.root.matrixAutoUpdate=false;this.root.add(gltf.scene);let mesh;gltf.scene.traverse(q=>{if(q.isSkinnedMesh)mesh=q});this.mesh=mesh;mesh.frustumCulled=false;mesh.geometry.computeBoundingBox();const bb=mesh.geometry.boundingBox;
-    this.u={uPath:{value:[...Array(14)].map(()=>new THREE.Vector3())},uUp:{value:new THREE.Vector3(0,1,0)},uLiq:{value:0},uGirth:{value:.8},tFur:{value:fur},uTime:U.uTime,uLight:{value:1},uGain:{value:1},uB0:{value:bb.min.clone()},uB1:{value:bb.max.clone()},uFlow:U.uFlow,uBeat:U.uBeat,uSun:U.uSun,uLamp:{value:new THREE.Vector3(.35,.9,.3).normalize()},uBase:{value:new THREE.Vector4(0,1,0,0)}};
+    this.u={uPath:{value:[...Array(14)].map(()=>new THREE.Vector3())},uUp:{value:new THREE.Vector3(0,1,0)},uLiq:{value:0},uGirth:{value:.8},tFur:{value:fur},uTime:U.uTime,uLight:{value:1},uGain:{value:1},uB0:{value:bb.min.clone()},uB1:{value:bb.max.clone()},uFlow:U.uFlow,uBeat:U.uBeat,uSun:U.uSun,uNight:U.uNight,uLamp:{value:new THREE.Vector3(.35,.9,.3).normalize()},uBase:{value:new THREE.Vector4(0,1,0,0)}};
     const SK={skinning:true};
-    mesh.material=new THREE.ShaderMaterial({uniforms:this.u,vertexShader:VS,fragmentShader:N3+/*glsl*/`uniform sampler2D tFur;uniform float uTime,uLight,uGain,uFlow,uBeat;uniform vec3 uLamp,uSun,uUp;varying vec3 vN,vP,vG;varying vec2 vUv;varying float vM,vA;
+    mesh.material=new THREE.ShaderMaterial({uniforms:this.u,vertexShader:VS,fragmentShader:N3+/*glsl*/`uniform sampler2D tFur;uniform float uTime,uLight,uGain,uFlow,uBeat,uNight;uniform vec3 uLamp,uSun,uUp;varying vec3 vN,vP,vG;varying vec2 vUv;varying float vM,vA;
       void main(){vec3 n=normalize(vN),V=normalize(cameraPosition-vP);float fc=abs(dot(n,V)),core=pow(fc,1.6),rim=1.-fc;vec3 tx=pow(texture2D(tFur,vUv).rgb,vec3(1.6));float L=dot(texture2D(tFur,vUv).rgb,vec3(.3,.59,.11));
         // a body of light: silver where the record touches it, clear azure in its own shade, the strokes of the real fur and the dark of the eyes still there.
         // Only the side that faces the light has a bright edge: an even outline all around is what makes a thing look like glass
         float fur=smoothstep(.42,.95,L),ink=smoothstep(.34,.13,L)*(1.-vM);
         float up=dot(n,uUp)*.5+.5,sl=clamp(dot(n,normalize(uSun+uUp*.55))*.62+.38,0.,1.),form=up*.58+sl*.42;
         vec3 q=vG*vec3(8.,10.,10.)+vec3(uTime*2.2,-uTime*.6,0.);float w0=n3(q),vein=pow(1.-abs(w0),8.);
-        vec3 c=mix(vec3(.010,.050,.36),vec3(.060,.255,.86),smoothstep(.12,.62,form));c=mix(c,vec3(.66,.84,1.),smoothstep(.52,1.02,form+.12*fur)*(.30+.70*fur));c*=.48+.58*fur;
+        vec3 c=mix(vec3(.010,.050,.36),vec3(.060,.255,.86),smoothstep(.12,.62,form));c=mix(c,vec3(.66,.84,1.),smoothstep(.52,1.02,form+.12*fur)*(.30+.70*fur));c*=.48+.58*fur;{vec3 dy=mix(vec3(.105,.205,.50),vec3(.46,.66,.98),smoothstep(.10,.60,form));dy=mix(dy,vec3(1.,1.,1.02),smoothstep(.42,.95,form+.12*fur)*(.45+.55*fur));dy*=.62+.44*fur;c=mix(dy,c,uNight);}
         c+=vec3(.12,.42,1.)*pow(fc,2.2)*(.10+.12*uBeat+.08*w0)+vec3(.40,.76,1.)*vein*(.10+.14*uFlow)*(.4+.6*fc);
         c+=vec3(.92,.98,1.)*pow(rim,3.2)*smoothstep(.40,.95,sl)*1.25+vec3(.07,.34,1.)*pow(rim,1.8)*.34;
         c=c*(1.-ink*.90)+vec3(.012,.035,.12)*ink;float al=1.;

@@ -85,7 +85,7 @@ export function makeChart(song,moves,o={}){
     if(m.type==='fig'){const span=m.e-m.t,gap=Math.max(.25,.44*B),n=clamp(Math.min(m.n,Math.floor(span/gap+.05)+1),2,6),T=pick(m.t,m.e,n,gap);if(T.length<2)continue;const k=T.length,L=order[Math.min(6,k)],q=m.shape||L[(ne[k]=(ne[k]??-1)+1)%L.length];side=-side;
       const top=Y*lerp(.62,1,m.s??.8),lo=2.7,P=T.map((c,i)=>{const[x,y]=SH[q](i/(k-1),i);return{x:x*X*side*lerp(.8,1,m.s??.8),y:lo+(top-lo)*clamp(y,0,1.04)}});
       for(let z=0;z<6;z++)for(let i=1;i<k;i++){const a=P[i-1],b=P[i],dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy),e=(3.3-d)*.5;if(e>0){const g=Math.abs(dx)<.05?side:dx/d;b.x=clamp(b.x+(g||side)*e*1.4,-X,X);a.x=clamp(a.x-(g||side)*e*1.4,-X,X);b.y+=e*.4}}
-      const f={i:nf++,t:T[0].t,last:T[k-1].t,end:T[k-1].t+(m.dwell??1.0),n:k,got:0,left:k,shape:q,N:[],lo:Math.min(...P.map(p=>p.y)),hi:Math.max(...P.map(p=>p.y)),cx:(Math.min(...P.map(p=>p.x))+Math.max(...P.map(p=>p.x)))/2,big:!!m.big};
+      const f={i:nf++,t:T[0].t,last:T[k-1].t,end:T[k-1].t+(m.dwell??.85),n:k,got:0,left:k,shape:q,N:[],lo:Math.min(...P.map(p=>p.y)),hi:Math.max(...P.map(p=>p.y)),cx:(Math.min(...P.map(p=>p.x))+Math.max(...P.map(p=>p.x)))/2,big:!!m.big};
       T.forEach((c,i)=>{const o={i:notes.length,k:'orb',t:c.t,x:P[i].x,y:P[i].y,pitch:c.pitch,f,j:i,st:0,w:1};f.N.push(o);notes.push(o)});figs.push(f)}
     else if(m.type==='beads'){const d=B/4,n=Math.round((m.e-m.t)/d);for(let i=0;i<=n;i++){const u=i/Math.max(1,n),t=m.t+i*d;beads.push({k:'bead',t,x:clamp(m.x0+m.amp*Math.sin(Math.PI*2*(m.turns*u+m.ph)),-m.lim,m.lim),st:0,w:.2})}}
     else if(m.type==='tube'){const f=r()*6.28,wx=Math.min(X*.9,5.5),L=m.e-m.t,sd=side;const tb={i:tubes.length,t0:m.t,t1:m.e,B:[],

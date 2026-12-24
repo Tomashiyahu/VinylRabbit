@@ -1,7 +1,7 @@
 import*as THREE from'three';
 import{analyze,envelopes,makeChart,since,clamp,lerp,smooth}from'./song.js';
 import{planMoves,Course,Body}from'./course.js';
-import{World,U,SPEC,loadImage,tex,Mood,moodOf,tintOf}from'./world.js';
+import{World,U,SPEC,loadImage,tex,landTex,Mood,moodOf,tintOf}from'./world.js';
 import{Post}from'./post.js';
 import{Rabbit}from'./rabbit.js';
 import{Flame}from'./flame.js';
@@ -24,7 +24,7 @@ let W=1,H=1,q=1,qMax=1;const calm=matchMedia('(prefers-reduced-motion:reduce)').
 function size(){W=innerWidth;H=innerHeight;const px=W*H*Math.min(devicePixelRatio||1,2)**2;qMax=Math.min(1,Math.sqrt((touch?1.5e6:2.6e6)/px));const d=Math.min(devicePixelRatio||1,2)*Math.min(q,qMax);const w=Math.max(64,Math.round(W*d)),h=Math.max(64,Math.round(H*d));renderer.setSize(w,h,false);post.size(w,h);room.u.uPx.value=d*1.6;cam.aspect=W/H;cam.updateProjectionMatrix();flame.reset()}
 addEventListener('resize',size);
 const perf={n:0,s:0,bad:0,good:0};
-function quality(ms){if(MANUAL)return;perf.n++;perf.s+=Math.min(ms,100);if(perf.n<50)return;const a=perf.s/perf.n;perf.n=perf.s=0;const now=Math.min(q,qMax);if(a>20.5){perf.good=0;if(++perf.bad>=1&&now>.42){q=now*.86;if(q<.62&&flame.sh>112){flame.size(112,352);flame.iters=8}size()}}else if(a<11&&now<qMax){if(++perf.good>6){q=Math.min(qMax,now*1.1);perf.good=0;size()}}else perf.good=0}
+function quality(ms){if(MANUAL)return;perf.n++;perf.s+=Math.min(ms,100);if(perf.n<50)return;const a=perf.s/perf.n;perf.n=perf.s=0;const now=Math.min(q,qMax);if(a>20.5){perf.good=0;if(++perf.bad>=1&&now>.42){q=now*.86;world.thin(.82);if(q<.62&&flame.sh>112){flame.size(112,352);flame.iters=8}size()}}else if(a<11&&now<qMax){if(++perf.good>6){q=Math.min(qMax,now*1.1);perf.good=0;size()}}else perf.good=0}
 
 // ---------- the songs
 let song=null,course=null,env=null;
@@ -46,7 +46,7 @@ const st={R:[1,0,0],U:[0,1,0],T:[0,0,-1],x:0,h:0,ph:0,rate:2,speed:0,vh:0,air:fa
 const ui=m=>{mode=m;if(m==='run'||m==='fall')document.activeElement?.blur?.();document.body.dataset.mode=m};
 
 const por=()=>clamp((1.15-W/H)/.6,0,1);   // how much of a standing phone this picture is
-function begin(){const q=por(),ch=makeChart(song,course.mv,{X:lerp(6.8,4.1,q),Y:lerp(9.0,10.6,q)});run=new Run(course,ch);fx.setPipes(ch.tubes,course,nominal,song);auto=Q.has('auto')?new Auto(run,{v:+(Q.get('v')||48),late:+(Q.get('late')||0),wob:+(Q.get('wob')||0)}):null;hist=[];fx.sparks=[];fx.bursts=[];fx.dusts=[];camS={dip:0,dv:0,fl:0};sunA=null;lastBeat=-1;lastBar=-1;secKind='';secN=0;drag=null;held.clear();learn={drag:0,draw:0};flame.reset();for(const r of U.uRip.value)r.z=9;mood.go('night',1);st.landT=9;hud(true)}
+function begin(){const q=por(),ch=makeChart(song,course.mv,{X:lerp(6.8,4.1,q),Y:lerp(9.0,10.6,q)});run=new Run(course,ch);fx.setPipes(ch.tubes,course,nominal,song);auto=Q.has('auto')?new Auto(run,{v:+(Q.get('v')||48),late:+(Q.get('late')||0),wob:+(Q.get('wob')||0)}):null;hist=[];fx.sparks=[];fx.bursts=[];fx.dusts=[];camS={dip:0,dv:0,fl:0};sunA=null;lastBeat=-1;lastBar=-1;secKind='';secN=0;drag=null;held.clear();learn={drag:0,draw:0};flame.reset();for(const r of U.uRip.value)r.z=9;mood.go('dawn',1);st.landT=9;hud(true)}
 async function play(){if(mode==='busy')return;const from=mode;sound.ensure();sound.ctx.resume?.();if(!song.parts){ui('busy');note('Loading the song');try{await readySong(song)}catch(e){console.error(e);ui(from);note('The song did not load. Check the connection and press Play again.',4000);return}note('')}
   sound.load(song.parts||{bed:null},song.trim||0);begin();if(from==='title'||from==='load'){tr=0;ui('fall')}else start()}
 function start(){ui('run');sound.start(-2.6);T=-2.6;run.t=T;run.body.h=course.ground(course.s(T),0);}
@@ -54,7 +54,7 @@ function pause(){if(mode!=='run')return;ui('pause');sound.pause();letGo()}
 function resume(){if(mode!=='pause')return;ui('run');sound.resume()}
 function home(){sound.stop();sound.ctx?.resume();ui('title');tr=0;flame.reset();best()}
 function finish(){ui('done');const a=Math.round(run.share*100),B=store.get('best',{}),old=B[song.id]||0;if(a>old&&!auto){B[song.id]=a;store.set('best',B)}
-  $('#acc').textContent=a+'%';$('#d-line').textContent=(a>=100?'You drank all of the light.':a>=85?`You and ${song.title} were one thing.`:a>=60?'You caught most of the light.':a>=30?'The light is still up there.':'Reach up into the light and draw through it.')+(run.full>2?` ${run.full} of ${run.figs} constellations in full.`:'');$('#ring').style.strokeDashoffset=(1-run.share)*100;sound.stop();sound.wind(0,0)}
+  $('#acc').textContent=a+'%';const on=Math.round(run.on/Math.max(1,run.got)*100);$('#d-line').textContent=(a>=100?'You drank all of the light.':a>=85?`You and ${song.title} were one thing.`:a>=60?'You caught most of the light.':a>=30?'The light is still up there.':'Reach up into the light and draw through it.')+(run.full>2?` ${run.full} of ${run.figs} constellations in full${on>=25?`, ${on}% right on the beat`:''}.`:'');$('#ring').style.strokeDashoffset=(1-run.share)*100;sound.stop();sound.wind(0,0)}
 
 // ---------- hands
 // One rule everywhere: the rabbit goes where you point. A finger drags it from wherever it lands, the mouse leads it, keys and sticks push it eight ways.
@@ -91,7 +91,7 @@ let hinted='';function hint(k){if(k===hinted)return;hinted=k;const e=$('#hint');
 // ---------- picture
 // a critically damped spring: starts and stops softly, never overshoots
 const glide=(n,to,w,dt)=>{const v=n+'V',x=camS[n]??to,e=x-to,a=(camS[v]||0)+w*e,k=Math.exp(-w*dt);camS[n]=to+(e+a*dt)*k;camS[v]=((camS[v]||0)-w*a*dt)*k;return camS[n]};
-const F0={},F1={},F2={},FA={},tmp=new V3(),tmp2=new V3(),tmp3=new V3();
+const FB=[0,0,0,0],F0={},F1={},F2={},FA={},tmp=new V3(),tmp2=new V3(),tmp3=new V3();
 const place=(f,x,h,o)=>{const K=U.uK.value,c=U.uCr.value;return o.set(K*(f.p[0]-c.x)+f.R[0]*x+f.U[0]*h,K*(f.p[1]-c.y)+f.R[1]*x+f.U[1]*h,K*(f.p[2]-c.z)+f.R[2]*x+f.U[2]*h)};
 const dirv=(f,r,u,t,o)=>o.set(f.R[0]*r+f.U[0]*u+f.T[0]*t,f.R[1]*r+f.U[1]*u+f.T[1]*t,f.R[2]*r+f.U[2]*u+f.T[2]*t);
 const leadAt=t=>{const L=song.leadEnv;if(!L)return .4;const x=clamp(t*30,0,L.length-1.01),i=Math.floor(x);return(L[i]+(L[i+1]-L[i])*(x-i))/99};
@@ -100,7 +100,7 @@ function ripple(s,x,w){const r=U.uRip.value[rip++%4];r.set(s,x,0,w)}
 const rnd=(a,b)=>a+Math.random()*(b-a);
 
 // follows a moving thing without lagging behind it: the spring also learns how fast the thing itself moves
-const track=(n,to,w,dt)=>{const p=camS[n+'P']??to,vt=(to-p)/dt;camS[n+'P']=to;const vT=camS[n+'T']=(camS[n+'T']??0)+(clamp(vt,-90,90)-(camS[n+'T']??0))*(1-Math.exp(-dt*30));let e=(camS[n]??to)-to,ev=(camS[n+'V']??0)-vT;const k=Math.exp(-w*dt),q=ev+w*e;e=(e+q*dt)*k;ev=(ev-w*q*dt)*k;camS[n+'V']=ev+vT;return camS[n]=to+e};
+const track=(n,to,w,dt,sm=30)=>{const p=camS[n+'P']??to,vt=(to-p)/dt;camS[n+'P']=to;const vT=camS[n+'T']=(camS[n+'T']??0)+(clamp(vt,-90,90)-(camS[n+'T']??0))*(1-Math.exp(-dt*sm));let e=(camS[n]??to)-to,ev=(camS[n+'V']??0)-vT;const k=Math.exp(-w*dt),q=ev+w*e;e=(e+q*dt)*k;ev=(ev-w*q*dt)*k;camS[n+'V']=ev+vT;return camS[n]=to+e};
 // how far back the page must lie so that every orb of a figure fits on this screen, with the ground still under it
 function stageNeed(F,q0){if(!F)return lerp(8,11,q0);const hf=Math.tan((74+q0*9)*Math.PI/360),cx=F.cx*lerp(.6,.85,q0);let mx=0;for(const n of F.N)mx=Math.max(mx,Math.abs(n.x-cx));return clamp(Math.max((mx+1.5)/(hf*W/H),((F.hi+F.lo)/2-.2)/hf,((F.hi-F.lo)/2+2.2)/hf),7.0,14)}
 function frameRun(dt){
@@ -117,13 +117,14 @@ function frameRun(dt){
   const bar=Math.floor(bp/4);if(live&&bar!==lastBar){if(lastBar>=0){const nd=bar===sec.from&&(kind==='drop'||kind==='break'),ph4=(bar-sec.from)%4===0;if(nd||ph4)U.uDropW.value.set(4,(nd?(kind==='drop'?2.4:1.0):.32+.30*run.flowS)*soft)}lastBar=bar}U.uDropW.value.x+=dt*(260+U.uDropW.value.x*1.1);U.uDropW.value.y*=Math.exp(-dt*1.25);
   if(!sound.spectrum(SPEC)){for(let i=0;i<64;i++){const u=i/63,lo=Math.exp(-u*7)*(kE*230+bass*90),md=Math.exp(-(((u-.42)/.2)**2))*(leadAt(t)*170)*(.6+.4*Math.sin(i*1.7+t*6)),hi=smooth(.55,1,u)*(hE*120+sE*150)*(.5+.5*Math.sin(i*2.9+t*13));SPEC[i]=Math.min(255,Math.max(SPEC[i]*.86,lo+md+hi))}}U.tSpec.value.needsUpdate=true;
   {const c=song.chords,i=c?since(c,t):-1;if(i>=0)mood.harmony(tintOf(c[i][1]),1-Math.exp(-dt*3.2))}
-  if(sec!==secKind){secKind=sec;if(kind==='drop'){secN++;if(t>1){camS.fl=1;post.fin.uniforms.uFlash.value=1.1}}}mood.go(moodOf(sec.kind,secN),1-Math.exp(-dt*(kind==='drop'?2.6:.55)));
+  if(sec!==secKind){secKind=sec;if(kind==='drop'){secN++;if(t>1){camS.fl=1;post.fin.uniforms.uFlash.value=1.1}}}mood.go(moodOf(kind,course.lands[song.sections.indexOf(sec)]),1-Math.exp(-dt*(kind==='drop'?2.6:.65)));
   // the record hangs somewhere ahead and drifts as the land turns; at the very end we fly into it
   {const a=course.frame(Math.min(s+700,course.N-3),FA);let hx=a.p[0]-f.p[0],hz=a.p[2]-f.p[2];if(s>course.N-420){hx=f.T[0];hz=f.T[2]}const az=Math.atan2(hx,-hz);if(sunA===null)sunA=az;let d=az-sunA;d=Math.atan2(Math.sin(d),Math.cos(d));sunA+=d*(1-Math.exp(-dt*.8));const el=.17+.05*run.flowS;U.uSun.value.set(Math.sin(sunA)*Math.cos(el),Math.sin(el),-Math.cos(sunA)*Math.cos(el));if(end>0){cam.getWorldDirection(tmp);U.uSun.value.lerp(tmp.addScaledVector(cam.up,.16),smooth(0,.75,end)).normalize();U.uDisc.value=lerp(U.uDisc.value,1.9,end**3.2)}}
-  const center=dirv(f,run.x,hR+1.2,0,tmp2);
+  const center=dirv(f,run.x,hR+1.2,0,tmp2);{const bi=course.get4(course.bio,s,FB);U.uLeaf.value.setRGB(lerp(lerp(.10,.86,bi[0]),.84,bi[1]),lerp(lerp(.24,.50,bi[0]),.26,bi[1]),lerp(lerp(.04,.62,bi[0]),.03,bi[1]));U.uLeaf2.value.setRGB(lerp(lerp(.45,.98,bi[0]),.95,bi[1]),lerp(lerp(.55,.80,bi[0]),.62,bi[1]),lerp(lerp(.16,.86,bi[0]),.10,bi[1]))}
+  const strew=(n,q,up)=>{for(let i=0;i<n;i++){const a=rnd(0,6.28),r=rnd(.4,1)*q;fx.leaf(dirv(f,run.x+Math.cos(a)*.7,hR+rnd(.2,.8),rnd(-1,1),tmp),dirv(f,Math.cos(a)*r,rnd(.4,1)*up,Math.sin(a)*r*.6,tmp3),rnd(.7,1.3),rnd(.06,.12))}};
   for(const e of run.ev){
     if(e.type==='lift'){camS.push=.7;sound.play('pull',.22,rnd(1.0,1.15),0)}
-    else if(e.type==='catch'){const p=e.on?1:.75,n=e.n,at=dirv(f,n.x,base+n.y,0,tmp3).clone();fx.burst(at,e.full?1.5:1);if(run.y-run.fy<5)ripple(s,run.x,.4+.5*p);camS.kick=Math.max(camS.kick||0,e.full?1:.55);learn.draw++;if(touch)navigator.vibrate?.(e.full?22:9);sound.play('drop',.22*p,1+Math.min(12,n.j*1.6)*.03);
+    else if(e.type==='catch'){const p=e.on?1:.75,n=e.n,at=dirv(f,n.x,base+n.y,0,tmp3).clone();fx.burst(at,(e.full?1.5:1)*(e.on?1.15:.8));if(run.y-run.fy<5)ripple(s,run.x,.4+.5*p);camS.kick=Math.max(camS.kick||0,e.full?1:.55);learn.draw++;if(touch)navigator.vibrate?.(e.full?22:9);sound.play('drop',(e.on?.30:.13),1+Math.min(12,n.j*1.6)*.03);
       // the player is part of the band: a stroke is an arpeggio, each orb the next note of the chord
       {const c=song.chords,i=c?since(c,t+.03):-1,N=i>=0&&c[i][2],j=n.f.got-1,pan=clamp(n.x/9,-.6,.6);if(N)sound.note(N[j%N.length]+12*(1+Math.min(2,Math.floor(j/N.length))),.36*p,pan);else sound.note(n.pitch>76?n.pitch:n.pitch+12,.24*p,pan)}
       const lx=clamp(run.lat,-40,40)*.35;for(let i=0;i<9;i++){const a=rnd(0,6.28),q=rnd(4,15);fx.spark(at,dirv(f,Math.cos(a)*q+lx,Math.sin(a)*q,rnd(-3,3),tmp),rnd(.25,.55),rnd(.10,.24))}}
@@ -131,12 +132,12 @@ function frameRun(dt){
     else if(e.type==='burst'){spin={t:0,d:run.lat<0?-1:1,n:e.strong?1:.0001,L:Math.min(.8,e.T*.75)};if(e.strong){camS.push=1;sound.play('leap',.36+.05*e.n,rnd(.96,1.1));fx.burst(center,1.9);for(let i=0;i<14;i++){const a=rnd(0,6.28);fx.spark(center,dirv(f,Math.cos(a)*rnd(2,9),rnd(6,20)*(1-.3*Math.abs(Math.cos(a))),rnd(-3,3),tmp),rnd(.35,.7),rnd(.12,.28))}}}
     else if(e.type==='enter'){camS.push=1;sound.play('pull',.46,.72,0);sound.hang(e.p.t1-t,t);fx.burst(center,1.6)}
     else if(e.type==='exit'){for(const h of hist)h.a=0;camS.kick=1;sound.play('dash',.42,.8,0);post.fin.uniforms.uFlash.value=Math.max(post.fin.uniforms.uFlash.value,.55*soft)}
-    else if(e.type==='launch'){sound.play('leap',.26+.08*Math.min(2,e.A),rnd(.92,1.04));for(let i=0;i<5;i++)fx.dust(dirv(f,run.x+rnd(-1,1),hR+.4,rnd(-1,1),tmp),dirv(f,rnd(-5,5),rnd(1,5),0,tmp3),rnd(.6,1.1),.4)}
-    else if(e.type==='land'){st.landT=0;st.landK=e.k;camS.dv-=e.k*3.6;camS.kick=Math.max(camS.kick||0,.4*e.k);ripple(s,run.x,.6+e.k*.8);if(touch&&e.high)navigator.vibrate?.(14);sound.play('land',.20+.26*Math.min(1.2,e.k));for(let i=0;i<7+9*e.k;i++){const a=rnd(0,6.28),q=rnd(4,14);fx.dust(dirv(f,run.x+Math.cos(a)*.8,hR+.3,rnd(-1,2),tmp),dirv(f,Math.cos(a)*q,rnd(1,5),Math.sin(a)*q*.5,tmp3),rnd(.7,1.4),rnd(.3,.6))}}}
+    else if(e.type==='launch'){strew(12,6,8);sound.play('leap',.26+.08*Math.min(2,e.A),rnd(.92,1.04));for(let i=0;i<5;i++)fx.dust(dirv(f,run.x+rnd(-1,1),hR+.4,rnd(-1,1),tmp),dirv(f,rnd(-5,5),rnd(1,5),0,tmp3),rnd(.6,1.1),.4)}
+    else if(e.type==='land'){strew(10+Math.round(16*e.k),9,7);st.landT=0;st.landK=e.k;camS.dv-=e.k*3.6;camS.kick=Math.max(camS.kick||0,.4*e.k);ripple(s,run.x,.6+e.k*.8);if(touch&&e.high)navigator.vibrate?.(14);sound.play('land',.20+.26*Math.min(1.2,e.k));for(let i=0;i<7+9*e.k;i++){const a=rnd(0,6.28),q=rnd(4,14);fx.dust(dirv(f,run.x+Math.cos(a)*.8,hR+.3,rnd(-1,2),tmp),dirv(f,Math.cos(a)*q,rnd(1,5),Math.sin(a)*q*.5,tmp3),rnd(.7,1.4),rnd(.3,.6))}}}
   sound.mix(run.flowS,run.dim*.5,t);sound.wind(U.uSpeed.value,run.aloft?1:0);
   // stride: long bounds, a little faster than two a second, tied to the beat
   let rate=2.4;{let q=9;for(const m of[1,4/3,3/2,5/3,2,2/3,1/2,3]){const d=Math.abs(Math.log(m/B/2.42));if(d<q){q=d;rate=m/B}}}st.rate=rate;const p0=ph,aloft=run.aloft;if(!aloft){const want=bp*rate*B-.02;let d=want-ph;d-=Math.round(d);ph+=dt*rate+d*Math.min(1,dt*3)}
-  if(!aloft&&liq<.3)for(const q of[.95,.55])if(Math.floor(ph-q)>Math.floor(p0-q)){for(let i=0;i<3;i++)fx.dust(dirv(f,run.x+rnd(-.5,.5),hR+.15,rnd(-1.4,.2),tmp),dirv(f,rnd(-2.5,2.5),rnd(1,3.5),-4,tmp3),rnd(.35,.7),rnd(.22,.36))}
+  if(!aloft&&liq<.3)for(const q of[.95,.55])if(Math.floor(ph-q)>Math.floor(p0-q)){strew(3,3.5,5)}
   Object.assign(st,{R:f.R,U:f.U,T:f.T,x:run.x,h:hR,ph,speed:v*K*.55,vh:run.vh*.6,air:aloft,lat:run.lat,liq,t:t+10,lope:0,off:null,airT:run.airT,lunge:0,spin:spin&&spin.n>.5?-spin.d*6.28318*(1-(1-clamp(spin.t/spin.L,0,1))**2.2):0});if(spin&&(spin.t+=dt)>spin.L)spin=null;{const e=.6,bk=aloft?0:Math.atan(clamp((course.ground(s,run.x+e)-course.ground(s,run.x-e))/(2*e),-1.4,1.4));camS.bank=(camS.bank||0)+(bk-(camS.bank||0))*(1-Math.exp(-dt*13));st.bank=camS.bank}st.landT+=dt;
   {const g0=course.ground(s-1.4,run.x),g1=course.ground(s+1.4,run.x);st.slope=(g1-g0)/(2.8*K)}
   // where the heart of the rabbit has just been. In the open the stroke hangs around us and drifts slowly back; in a pipe it lies along the pipe
@@ -146,7 +147,7 @@ function frameRun(dt){
   {const pth=rabbit.u.uPath.value,LB=inP?7.5:clamp(3.4+run.sp*.075,3.4,8.2),pts=[place(course.frame(s+1.3/K,FA),run.x+clamp(run.lat*.02,-.9,.9),hR+1.2+clamp((run.vh)*.012,-.8,.8),new V3())];let acc=0;const cum=[0];for(let i=0;i<hist.length&&acc<LB;i+=1){const p=hp(hist[i],new V3()),d=p.distanceTo(pts[pts.length-1]);if(d<.12)continue;acc+=d;pts.push(p);cum.push(acc)}
     if(acc<LB){const p=pts[pts.length-1].clone();dirv(f,0,0,-(LB-acc),tmp);pts.push(p.add(tmp));cum.push(LB)}let j=0;for(let i=0;i<14;i++){const w=i/13*LB;while(j<cum.length-2&&cum[j+1]<w)j++;const u=clamp((w-cum[j])/((cum[j+1]-cum[j])||1),0,1);pth[i].lerpVectors(pts[j],pts[j+1],u)}
     for(let k=0;k<3;k++){tmp3.copy(pth[0]);for(let i=1;i<13;i++){tmp.copy(pth[i]);pth[i].multiplyScalar(2).add(tmp3).add(pth[i+1]).multiplyScalar(.25);tmp3.copy(tmp)}}rabbit.u.uGirth.value=.62+.24*Math.exp(-run.hitT*9)}
-  rabbit.u.uLight.value=1;rabbit.u.uGain.value=.92+.35*Math.exp(-run.hitT*7)+.20*kE;rabbit.update(dt,st);U.uRab.value.copy(rabbit.pos).addScaledVector(tmp.set(...f.U),.5);U.uRabI.value=.75+.55*run.flowS+.45*liq+1.0*Math.exp(-run.hitT*6);
+  rabbit.u.uLight.value=1;rabbit.u.uGain.value=.92+.30*(1-U.uNight.value)+.35*Math.exp(-run.hitT*7)+.20*kE;rabbit.update(dt,st);U.uRab.value.copy(rabbit.pos).addScaledVector(tmp.set(...f.U),.5);U.uRabI.value=.75+.55*run.flowS+.45*liq+1.0*Math.exp(-run.hitT*6);
 
   // ---- camera. Running: low and close. Under a constellation: it steps back and holds still, so there is a steady page to draw on.
   // After the stroke: up with the rabbit, then over it, looking down at the world it falls into. In a pipe: right behind it, inside.
@@ -160,10 +161,10 @@ function frameRun(dt){
   const back=glide('back',lerp(lerp(lerp(bRun,bStage,sg),bFall,fa),lerp(6.4,7.6,q0),tb),6,dt)+(pu*1.0-kk*.5)*cl;
   track('x',lerp(lerp(run.x*lerp(.72,.93,q0),sx*lerp(.6,.85,q0)+run.x*lerp(.14,.05,q0),sg),run.x*.92,Math.max(fa,tb)),lerp(lerp(8,13,q0),5.5,sg),dt);glide('lx',run.x,13,dt);
   // heights: each kind of shot has its own, all of them glued to the arc of the leap so nothing in the picture swims
-  const bs=track('b',base,26,dt),gB=course.ground(s-2.5,camS.x*.8)+course.gapAt(s-2.5),gr=lerp(lerp(gB,bs,.6),bs,ab);
+  const rush=b.air?smooth(18,50,-b.vh):0,bs=track('b',base,26+24*rush,dt,30+60*rush),gB=course.ground(s-2.5,camS.x*.8)+course.gapAt(s-2.5),gr=lerp(lerp(gB,bs,.6),bs,ab);
   const hRun=gr+1.45+q0*1.1+(-.8*rise+2.0*fall)*big+ys*.72,hStage=bs+sm*.92+.6,hFall=bs+ys+lerp(2.8,3.8,q0)+1.0*fa;
   let ht=lerp(lerp(hRun,hStage,sg),hFall,fa);if(tb>.001){const p=run.tube||run.P.filter(p=>p.t0<t).pop();if(p){const tq=clamp(t-back/(K*v),p.t0-.2,p.t1+.05),o=p.off(tq);ht=lerp(ht,nominal(tq)+o[1]+.75,tb);camS.tx=o[0]}}
-  let need=-99;for(let i=0;i<4;i++)need=Math.max(need,land(s-back/K+v*.08*i,camS.x)+1.0);track('h',Math.max(ht,need*(1-tb)-99*tb),26,dt);
+  let need=-99;for(let i=0;i<4;i++)need=Math.max(need,land(s-back/K+v*.08*i,camS.x)+1.0);track('h',Math.max(ht,need*(1-tb)-99*tb),26+24*rush,dt,30+60*rush);
   const g=course.frame(s-back/K,F1);let ch=camS.h+camS.dip*.6*cl;{const m=(land(s-back/K,camS.x)+land(s-back/K-3,camS.x)+land(s-back/K+3,camS.x))/3+.30,d=ch-m;ch=m+.5*(d+Math.sqrt(d*d+1.4))} /* never touches the ground, never bumps off it */
   const cx=lerp(camS.x,camS.tx??camS.x,tb*.75)+camS.or;place(g,cx,ch,cam.position);
   // where it looks: a direction for each shot, blended
@@ -187,25 +188,31 @@ function frameRun(dt){
   fx.end(dt,cam,flowV);
   world.update(s);
   flame.update(dt,t+10,cam,rabbit,{back:dirv(f,0,0,-1,new V3()),up:new V3(...f.U),ctr:rabbit.u.uPath.value[4],liq,speed:v*K*.5,lat:clamp(run.lat/46,-1,1),power:(.84+.34*run.flowS+.26*kE)*(1-.25*run.dim),burst:Math.exp(-run.hitT*14)+.5*sE,clear:run.y-run.fy+(b.air?4:0)});flame.view.uniforms.gain.value=(.74+.24*run.flowS)*(1-.72*liq)*(1-.5*tb);
-  const fu=post.fin.uniforms;fu.uBoost.value=(sp*(.55+.55*run.flowS)*(1-.72*sg)*(1-.35*fa)*(1-.55*tb)+.45*pu)*cl;fu.uFlash.value=Math.max(fu.uFlash.value*Math.exp(-dt*3.2),kk*.05);fu.uSat.value=1.14-.3*Math.min(1,run.dim+hush);
+  const fu=post.fin.uniforms;fu.uBoost.value=(sp*.45*(.55+.55*run.flowS)*(1-.72*sg)*(1-.35*fa)*(1-.55*tb)+.45*pu)*cl;fu.uFlash.value=Math.max(fu.uFlash.value*Math.exp(-dt*3.2),kk*.05);fu.uSat.value=1.06-.3*Math.min(1,run.dim+hush);
   const wh=t<-1.5?smooth(-1.5,-2.6,t):t>song.dur-.75?smooth(song.dur-.75,song.dur,t):0;fu.uFadeC.value.setRGB(.80,.90,1.);fu.uFade.value=wh;
   {const a1=course.frame(s+60/K,FA);place(a1,0,b.air?hR*.6:course.ground(s+60/K,0)+course.gapAt(s+60/K)+2,tmp).project(cam);fu.uC.value.x+=(clamp(tmp.x*.5+.5,.3,.7)-fu.uC.value.x)*Math.min(1,dt*6);fu.uC.value.y+=(clamp(tmp.y*.5+.5,.35,.72)-fu.uC.value.y)*Math.min(1,dt*6);const p=tmp.copy(rabbit.pos).addScaledVector(cam.up,.5);const dz=Math.max(2,-tmp2.copy(p).applyMatrix4(cam.matrixWorldInverse).z);p.project(cam);fu.uM.value.set(p.x*.5+.5,p.y*.5+.5);fu.uMR.value=2.3/(2*dz*Math.tan(cam.fov*Math.PI/360));
    const q=tmp.copy(cam.position).addScaledVector(U.uSun.value,1000);tmp2.copy(q).applyMatrix4(cam.matrixWorldInverse);q.project(cam);const vis=tmp2.z<0?smooth(1.7,.8,Math.max(Math.abs(q.x),Math.abs(q.y))):0;fu.uSunP.value.set(clamp(q.x*.5+.5,-.3,1.3),clamp(q.y*.5+.5,-.3,1.3));fu.uRay.value+=(vis*(.75+.35*U.uBeat.value+.4*run.flowS)*(1-.5*sg)-fu.uRay.value)*Math.min(1,dt*5)}
   hint(auto?'':t>-.4&&t<9&&learn.drag<3&&!run.stage?'move':t>1&&t<40&&learn.draw<4&&run.stage?'draw':'');if(t>=song.dur+.05)finish()}
 
-// The orbs leave the record as stars, come down the sky toward us, and stop in the plane of the rabbit. The whole time each one stays close
-// to the place in the picture where it will wait, so a glance is enough to see the stroke that is coming.
-const AHEAD=2.3;
-function lights(t,s,f,v,base,dt){const P=new V3(),D=new V3(),Q=new V3(),up=tmp3.set(...f.U).clone(),lit=U.uOrb.value;for(const o of lit)o.w=0;let li=0,over=0;const hf=Math.tan(cam.fov*Math.PI/360);
-  for(let i=Math.max(0,run.fi-1);i<run.F.length;i++){const F=run.F[i];if(F.t-t>AHEAD)break;for(const n of F.N){const w=n.t-t;if(w>AHEAD)break;if(n.st===1)continue;const sd=n.i*.377%1;
+// The orbs leave the record as stars, then fly down a lane of real space toward the plane the rabbit moves in, always at the same speed.
+// Where each will meet it, a ring already waits; the orb fills the ring exactly at its moment. Growing, light on the grass, passing trees: all of it tells when.
+const CLOSE=30,LANE=2.25,AHEAD=3.15;
+function lights(t,s,f,v,base,dt){const P=new V3(),D=new V3(),Q=new V3(),lit=U.uOrb.value;for(const o of lit)o.w=0;let li=0,over=0;const hf=Math.tan(cam.fov*Math.PI/360),K=run.K;
+  const lane=(n,w,x,o)=>{const sO=s+CLOSE*w/K,tO=course.t(sO);const h=lerp(base,nominal(tO),.6*smooth(0,.25,w))+n.y+.13*Math.sin(t*2.3+n.i*1.7);return place(course.frame(sO,FA),x,Math.max(h,course.ground(sO,clamp(x,-14,14))+1.5),o)};
+  for(let i=Math.max(0,run.fi-1);i<run.F.length;i++){const F=run.F[i];if(F.t-t>AHEAD)break;let first=true;for(const n of F.N){const w=n.t-t;if(w>AHEAD)break;if(n.st===1)continue;const sd=n.i*.377%1;
       const x=n.x+.09*Math.sin(t*1.7+n.i*2.1),h=Math.max(base+n.y+.13*Math.sin(t*2.3+n.i*1.7),course.ground(s,clamp(n.x,-14,14))+1.4);dirv(f,x,h,0,P);
-      if(n.st===-1){const u=(t-n.cT)/.55;if(u<1){P.addScaledVector(dirv(f,0,0,-1,D),v*u*u*.35);fx.dot(P,3.4,(1-u)*(1-u)*.6,0,0,sd)}continue}
+      if(n.st===-1){const u=(t-n.cT)/.55;if(u<1){P.addScaledVector(dirv(f,0,0,-1,D),v*u*u*.35);fx.dot(P,3.5,(1-u)*(1-u)*.6,0,0,sd)}continue}
       (n.p||(n.p=new V3())).copy(P);
       if(w<.5&&w>-9){Q.copy(P).applyMatrix4(cam.matrixWorldInverse);const z=Math.max(1,-Q.z);over=Math.max(over,Math.abs(Q.x)/(z*hf*cam.aspect)-.84,Math.abs(Q.y)/(z*hf)-.84)}
-      if(w>0){const u=w/AHEAD;D.subVectors(P,cam.position);const d1=D.length();D.multiplyScalar(1/d1).addScaledVector(up,.20*smooth(0,.5,u)).normalize();D.lerp(U.uSun.value,smooth(.34,1,u)).normalize();const d=d1*(1+34*Math.pow(u,1.75));Q.copy(cam.position).addScaledVector(D,d);const o=smooth(.46,.16,u),a=smooth(1,.88,u);
-        if(o<1)fx.dot(Q,Math.max(2.2,d*.040),a*(1-o),5,1,sd);if(o>0)fx.dot(Q,3.5,a*o,0,0,sd);if(w<.45)fx.dot(P,1.08+1.15*w/.45,(1-w/.45)*.8,6,0)}
-      else{const near=Math.exp(w*6),left=F.end-t,in1=n.st===2?smooth(.4,3.2,Math.hypot(n.x-run.x,n.y-run.cc)):1;fx.dot(P,3.5*(1+.12*near)*(.8+.2*smooth(0,.4,left))*lerp(.45,1,in1),n.st===2?.35+.65*in1:smooth(-.05,.25,left),0,near,sd)}
-      if(li<4&&w<.8){lit[li].set(P.x,P.y,P.z,.42*smooth(.8,0,w));li++}}}
+      if(w>0){lane(n,Math.min(w,LANE),x,Q);let star=smooth(LANE-.25,LANE+.15,w);
+        if(w>LANE){const u=(w-LANE)/(AHEAD-LANE);D.subVectors(Q,cam.position);const d1=D.length();D.normalize().lerp(U.uSun.value,smooth(0,1,u)).normalize();Q.copy(cam.position).addScaledVector(D,d1*(1+7*u*u))}
+        if(n.st===2){const u=clamp((t-n.qT)/.08,0,1);Q.lerp(P,u*u*(3-2*u))}
+        const d=Q.distanceTo(cam.position),a=smooth(AHEAD,AHEAD-.25,w);if(star>0)fx.dot(Q,Math.max(2.4,d*.036),a*star,5,1,sd);if(star<1){fx.dot(Q,3.5,1-star,0,.25*smooth(.6,0,w),sd);if(d>26)fx.dot(Q,d*.030,(1-star)*.55*smooth(26,60,d),5,.6,sd)}
+        if(w<LANE&&w>.12&&Math.random()<dt*9)fx.spark(tmp.copy(Q).add(tmp2.set(rnd(-.7,.7),rnd(-.7,.7),rnd(-.7,.7))),dirv(f,rnd(-1,1),rnd(-1,1),16,D),rnd(.3,.5),rnd(.08,.16));
+        const near=smooth(1.25,.15,w);if(near>0&&n.st===0){fx.dot(P,1.09,(first?.35+.65*near:.12+.60*near)*smooth(1.25,1.0,w),6,first?1:0);first=false}
+        if(li<4&&w<2.0){lit[li].set(Q.x,Q.y,Q.z,.40+.20*smooth(1.,0,w));li++}continue}
+      const near=Math.exp(w*6),left=F.end-t,in1=n.st===2?smooth(.4,3.2,Math.hypot(n.x-run.x,n.y-run.cc)):1;fx.dot(P,3.5*(1+.14*near)*(.8+.2*smooth(0,.4,left))*lerp(.45,1,in1),n.st===2?.35+.65*in1:smooth(-.05,.25,left),0,near,sd);if(w>-.35)fx.dot(P,1.09+1.5*(1-Math.exp(w*8)),Math.exp(w*9),6,1);
+      if(li<4){lit[li].set(P.x,P.y,P.z,.60);li++}}}
   camS.fit=clamp((camS.fit||0)+(over>0?over*26:-1.2)*dt,0,7);
   // small lights on the ground
   for(let i=Math.max(0,run.bi-1);i<run.B.length;i++){const n=run.B[i],w=n.t-t;if(w>2.2)break;if(w<-.06||n.st===1)continue;const sn=course.s(n.t);place(course.frame(sn,FA),n.x,course.ground(sn,n.x)+course.gapAt(sn)*0+1.0+.12*Math.sin(t*3+n.t*9),P);fx.dot(P,1.7,smooth(2.2,1.6,w),5,.35,n.t%1)}
@@ -223,8 +230,8 @@ function frame(dt){if(!ready)return;dt=clamp(dt,0,.1);let fl=true;if(['title','b
   if(window.__skip)return;const r=renderer,inRoom=mode!=='run';r.setRenderTarget(post.main);r.setClearColor(0,1);r.clear();const sc=inRoom?room.scene:scene;if(rabbit.root.parent!==sc)sc.add(rabbit.root);r.render(sc,cam);flame.mesh.visible=fl;if(fl)r.render(over,cam);post.fin.uniforms.uT.value=(T*61)%97;post.render(null)}
 
 // ---------- go
-async function boot(){size();let done=0;const step=p=>{done+=p;$('#bar').style.transform=`scaleX(${Math.min(1,done)})`};const I=async(n,o)=>{const t=tex(await loadImage(BASE+n),o);step(.12);return t};
-  const[nh,ao,cr,ca,s]=await Promise.all([I('ground_nh.jpg',{wrap:1,an:touch?4:8}),I('ground_ao.jpg',{wrap:1,an:4}),I('clouds_rgb.jpg'),I('clouds_a.jpg'),loadFirst().then(x=>(step(.1),x)),rabbit.load(BASE).then(()=>step(.42))]);U.tG.value=nh;U.tAO.value=ao;U.tCloud.value=cr;U.tCloudA.value=ca;setSong(s);
+async function boot(){size();let done=0;const step=p=>{done+=p;$('#bar').style.transform=`scaleX(${Math.min(1,done)})`};const I=async(n,o)=>{const t=tex(await loadImage(BASE+n),o);step(.07);return t};
+  const[ld,gs,ta,tb_,nh,ao,cr,ca,s]=await Promise.all([loadImage(BASE+'land.png').then(i=>(step(.08),landTex(i))),I('grass.jpg',{wrap:1,an:touch?4:8}),I('trees_rgb.jpg'),I('trees_a.jpg'),I('ground_nh.jpg',{wrap:1,an:touch?4:8}),I('ground_ao.jpg',{wrap:1,an:4}),I('clouds_rgb.jpg'),I('clouds_a.jpg'),loadFirst().then(x=>(step(.1),x)),rabbit.load(BASE).then(()=>step(.42))]);U.tT.value=ld;U.tGrs.value=gs;U.tTree.value=ta;U.tTreeA.value=tb_;U.tG.value=nh;U.tAO.value=ao;U.tCloud.value=cr;U.tCloudA.value=ca;setSong(s);
   room.scene.add(rabbit.root);flame.size(touch?128:176,touch?416:576);flame.iters=touch?10:14;ready=true;ui('title');$('#load').remove();window.__ready=true;
   // compile the world's shaders while the title is on screen, so the first second of the run is smooth
   if(!MANUAL)setTimeout(()=>{try{if(mode==='title'&&renderer.compileAsync){U.uK.value=1;renderer.compileAsync(scene,cam).catch(()=>{})}}catch(e){}},600)}

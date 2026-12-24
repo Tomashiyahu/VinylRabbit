@@ -3,7 +3,7 @@
 // x = metres to the side, c = height of the rabbit's heart above the course (the ground, or the arc of a leap), y = the same for its paws.
 import{clamp,lerp,smooth}from'./song.js';
 import{Body}from'./course.js';
-export const FEET=1.2,REACH=2.4,EARLY=.36;
+export const FEET=1.2,REACH=2.4,EARLY=.24;
 export class Run{
   constructor(course,chart,o={}){this.c=course;this.F=chart.figs;this.B=chart.beads;this.P=chart.tubes;this.total=chart.total;this.body=new Body(course);
     this.x=0;this.vx=0;this.y=0;this.base=0;this.H=0;this.mode='run';this.near=[];this.gx=0;this.gc=FEET;this.vc=0;this.bx=0;this.bc=FEET;this.path=[];this.up=0;this.abs=false;this.hold=false;this.letgo=false;this.kx=0;this.ky=0;this.ax=this.ac=0;this.bvx=this.bvc=0;this.debt=null;
@@ -40,7 +40,7 @@ export class Run{
   sweep(x0,c0,x1,c1,t){const f=this.cur,h=[];if(f)for(const n of f.N){if(!this.live(n,t))continue;const dx=x1-x0,dc=c1-c0,l=dx*dx+dc*dc,u=l>1e-6?clamp(((n.x-x0)*dx+(n.y-c0)*dc)/l,0,1):1;if(Math.hypot(x0+dx*u-n.x,c0+dc*u-n.y)<REACH)h.push([u,n])}
     h.sort((a,b)=>a[0]-b[0]);for(const[,n]of h)this.queue(n,t);
     if(this.mode==='draw'){const q=this.path[this.path.length-1];if(q&&q.n&&Math.hypot(q.x-x1,q.c-c1)<REACH*.85)return;if(q&&!q.n&&this.path.length>1&&Math.hypot(q.x-x1,q.c-c1)<.3){q.x=x1;q.c=c1}else this.path.push({x:x1,c:c1});if(this.path.length>60)this.path.shift()}}
-  queue(n,t){if(this.mode!=='draw')this.lift(t);n.st=2;this.path=this.path.filter((p,i)=>p.n||i<this.path.length-1||Math.hypot(p.x-n.x,p.c-n.y)>1.2);this.path.push({x:n.x,c:n.y,n})}
+  queue(n,t){if(this.mode!=='draw')this.lift(t);n.st=2;n.qT=t;this.path=this.path.filter((p,i)=>p.n||i<this.path.length-1||Math.hypot(p.x-n.x,p.c-n.y)>1.2);this.path.push({x:n.x,c:n.y,n})}
   lift(t){const from=this.mode;this.mode='draw';this.path=[];this.bc=this.cc;this.hang=.5;this.charge=false;this.up=0;this.debt=null;this.rel=null;this.fl=null;this.near=[];this.gx=this.x;this.gc=this.cc;this.vc=clamp(this.vh,-10,10)*.3;this.emit('lift',{from})}
 
   // ---- the stroke is a road: the rabbit pours along it, quicker the further behind it is
@@ -49,15 +49,15 @@ export class Run{
     this.gx=x;this.gc=c;const w=52,k=Math.exp(-w*dt),ex=this.x-x,ec=this.cc-c,qx=this.vx+w*ex,qc=this.vc+w*ec;this.x=x+(ex+qx*dt)*k;this.y=c+(ec+qc*dt)*k-FEET;this.vx=(this.vx-w*qx*dt)*k;this.vc=(this.vc-w*qc*dt)*k;
     // an orb is taken as the body sweeps through it
     for(let i=0;i<this.near.length;i++){const n=this.near[i],d=Math.hypot(this.x-n.x,this.cc-n.y);if(d<.75||d>(n.d??99)){this.near.splice(i--,1);this.catch(n,t)}else n.d=d}}
-  catch(n,t){n.st=1;n.cT=t;const f=n.f;f.left--;f.got++;this.orbs++;this.got++;this.w1+=n.w;this.w0+=n.w;const on=Math.abs(t-n.t)<.13;if(on)this.on++;this.chain++;this.best=Math.max(this.best,this.chain);this.flow=clamp(this.flow+(on?.055:.04),0,1);this.hitT=0;this.hang=f.left?.6:.09;this.charge=true;const full=f.left===0&&f.got===f.n;if(full){this.full++;this.flow=clamp(this.flow+.05,0,1)}if(!f.left&&!f.done){f.done=true;this.figs++}this.emit('catch',{n,on,full})}
+  catch(n,t){n.st=1;n.cT=t;const f=n.f;f.left--;f.got++;this.orbs++;this.got++;this.w1+=n.w;this.w0+=n.w;const on=Math.abs(t-n.t)<.13;n.on=on;if(on){this.on++;f.on=(f.on||0)+1}this.chain++;this.best=Math.max(this.best,this.chain);this.flow=clamp(this.flow+(on?.055:.04),0,1);this.hitT=0;this.hang=f.left?.6:.09;this.charge=true;const full=f.left===0&&f.got===f.n;if(full){this.full++;this.flow=clamp(this.flow+.05,0,1)}if(!f.left&&!f.done){f.done=true;this.figs++}this.emit('catch',{n,on,full})}
   // the end of a stroke: thrown up from there, then gravity, then the ground exactly on a beat
-  burst(t,big=0){const b=this.body,B=this.c.song.beat,z=this.c.song.t0,h=Math.max(.01,this.y-this.fy),G=40,f=this.cur||this.last,v=big||(this.hitT<.6&&f?7.5+f.got*.9:3.5),need=(v+Math.sqrt(v*v+2*G*h))/G;let tL;
+  burst(t,big=0){const b=this.body,B=this.c.song.beat,z=this.c.song.t0,h=Math.max(.01,this.y-this.fy),G=40,f=this.cur||this.last,v=big||(this.hitT<.6&&f?6.6+f.got*.55+(f.on||0)*.85:3.5),need=(v+Math.sqrt(v*v+2*G*h))/G;let tL;
     if(b.air&&b.tL-t>=need*.9)tL=b.tL;else{tL=z+Math.ceil((t+need-z)/B*2)*B/2;const k=this.c.kicks.find(k=>k.t>t+.1);if(k&&tL>k.t-.1&&k.t-.12-t>=need*.8)tL=k.t-.12}
     const T=tL-t,v0=clamp(.5*G*T-h/T,v*.75,18),g=2*(h+v0*T)/(T*T);this.fl={t0:t,y0:this.y,fy:this.fy,v0,g,tL,h:this.y+v0*v0/(2*g)};this.mode='fall';this.path=[];this.bx=clamp(this.x+clamp(this.lat*.05,-2.6,2.6),-this.lim,this.lim);this.vx=clamp(this.lat,-20,20);this.stage=0;this.emit('burst',{big:!!big,n:f?f.got:0,h:this.fl.h,T,strong:this.hitT<.6||!!big})}
 
   update(t,dt){const b=this.body,c=this.c;this.t=t;const px=this.x,pH=this.H,pc=this.cc;b.step(t,dt,0);this.base=b.h;const ev=b.ev;this.lim=this.room(t);this.fy=this.floor(t,this.x);
     // what is in play
-    {let f=this.F[this.fi];while(f&&(f.done&&this.mode!=='draw'||t>f.end)){if(f.N.some(n=>n.st===2)&&t<f.end+.4&&this.mode==='draw')break;for(const n of f.N)if(n.st===0||n.st===2){if(n.st===2&&(this.near.includes(n)||this.path.some(p=>p.n===n))&&t<f.end+.4)continue;n.st=-1;n.cT=t;this.w0+=n.w;this.orbs++;this.chain=0;this.flow=clamp(this.flow-.03,0,1);this.dim=Math.min(1,this.dim+.4);this.emit('gone',{n})}if(!f.done){f.done=true;this.figs++}this.last=f;f=this.F[++this.fi]}this.cur=f&&t>f.t-1.6?f:null;this.stage=f&&t>f.t-.80&&(!f.done||this.mode==='draw')&&this.mode!=='tube'?1:0}
+    {let f=this.F[this.fi];while(f&&(f.done&&this.mode!=='draw'||t>f.end)){if(f.N.some(n=>n.st===2)&&t<f.end+.4&&this.mode==='draw')break;for(const n of f.N)if(n.st===0||n.st===2){if(n.st===2&&(this.near.includes(n)||this.path.some(p=>p.n===n))&&t<f.end+.4)continue;n.st=-1;n.cT=t;this.w0+=n.w;this.orbs++;this.chain=0;this.flow=clamp(this.flow-.03,0,1);this.dim=Math.min(1,this.dim+.4);this.emit('gone',{n})}if(!f.done){f.done=true;this.figs++}this.last=f;f=this.F[++this.fi]}this.cur=f&&t>f.t-1.6?f:null;this.stage=f&&t>f.t-1.05&&(!f.done||this.mode==='draw')&&this.mode!=='tube'?1:0}
     if(this.kx||this.ky)this.move(this.kx*19*dt,this.ky*21*dt,t);
     {const k=1-Math.exp(-dt*32);this.bvx+=(this.ax/dt-this.bvx)*k;this.bvc+=(this.ac/dt-this.bvc)*k;this.ax=this.ac=0;this.up*=Math.exp(-dt*3.4)}
     // a flick toward a light is enough: the magnet does the rest

@@ -8,8 +8,8 @@ export class Fx{
     { // everything round: one quad each, drawn in a single call
       const g=new THREE.InstancedBufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array([-1,-1,0,1,-1,0,1,1,0,-1,1,0]),3));g.setIndex([0,1,2,0,2,3]);this.aP=new THREE.InstancedBufferAttribute(new Float32Array(MAX*4),4);this.aQ=new THREE.InstancedBufferAttribute(new Float32Array(MAX*4),4);this.aP.setUsage(THREE.DynamicDrawUsage);this.aQ.setUsage(THREE.DynamicDrawUsage);g.setAttribute('aP',this.aP);g.setAttribute('aQ',this.aQ);g.instanceCount=0;
       const m=new THREE.ShaderMaterial({uniforms:U,transparent:true,depthWrite:false,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor,
-        vertexShader:`attribute vec4 aP,aQ;varying vec2 vQ;varying vec4 vI;varying float vD;void main(){vec4 c=viewMatrix*vec4(aP.xyz,1.);vD=-c.z;vec2 p=position.xy;if(aQ.y>2.5&&aQ.y<3.5){float a=aQ.w;p*=vec2(.22,1.);p=mat2(cos(a),sin(a),-sin(a),cos(a))*p;}c.xy+=p*aP.w;if(aQ.y>3.5&&aQ.y<4.5)c.xyz*=.6;vQ=position.xy;vI=aQ;gl_Position=projectionMatrix*c;}`,
-        fragmentShader:N3+/*glsl*/`varying vec2 vQ;varying vec4 vI;varying float vD;uniform float uTime,uBeat;uniform vec3 uSky,uSunC;
+        vertexShader:`attribute vec4 aP,aQ;varying vec2 vQ;varying vec4 vI;varying float vD;void main(){vec4 c=viewMatrix*vec4(aP.xyz,1.);vD=-c.z;vec2 p=position.xy;if(aQ.y>7.5){float a=aQ.w;p*=vec2(1.,.35+.5*abs(sin(a*1.7)));p=mat2(cos(a),sin(a),-sin(a),cos(a))*p;}if(aQ.y>2.5&&aQ.y<3.5){float a=aQ.w;p*=vec2(.22,1.);p=mat2(cos(a),sin(a),-sin(a),cos(a))*p;}c.xy+=p*aP.w;if(aQ.y>3.5&&aQ.y<4.5)c.xyz*=.6;vQ=position.xy;vI=aQ;gl_Position=projectionMatrix*c;}`,
+        fragmentShader:N3+/*glsl*/`varying vec2 vQ;varying vec4 vI;varying float vD;uniform float uTime,uBeat;uniform vec3 uSky,uSunC,uLeaf,uLeaf2;
         void main(){float r=length(vQ);if(r>1.)discard;float a=vI.x,k=vI.y;vec3 c=vec3(0.);float al=0.;float rim=1.-r;
           if(k<.5){ // an orb: a drop of clear deep light with a small burning heart. z = how close to its moment, w = its own seed
             float d=r*3.6,e=fwidth(d)*1.2+.015;
@@ -25,9 +25,10 @@ export class Fx{
           else if(k<3.5){c=vec3(.75,.92,1.)*pow(max(0.,1.-abs(vQ.x)),2.)*smoothstep(1.,.1,abs(vQ.y))*2.2;}                               // a spark
           else if(k<4.5){float R=vI.z,q=(r-R*.86)/(.030+.05*R);c=(vec3(.55,.84,1.)*exp(-q*q)*.9+vec3(.30,.62,1.)*exp(-r*r*(6.+16.*R))*.8+vec3(1.)*exp(-r*r*(40.+60.*R)))*(1.-R)*(1.-R)*rim;}  // a catch: a thin wave and a flash
           else if(k<5.5){float tw=1.+.25*sin(uTime*9.+vI.w*40.);vec2 q=abs(vQ);float ray=exp(-q.x*22.)*exp(-q.y*3.6)+exp(-q.y*22.)*exp(-q.x*3.6);c=(vec3(1.)*exp(-r*r*190.)*2.2+vec3(.35,.68,1.)*exp(-r*r*34.)*.75+vec3(.12,.40,1.)*.30*rim*rim*rim/(1.+r*r*18.)+vec3(.62,.86,1.)*ray*vI.z*.9)*rim*tw;}   // a small light, or an orb that is still a star
+          else if(k>7.5){al=smoothstep(1.,.8,r+.25*smoothstep(.3,0.,abs(vQ.x))*smoothstep(.4,1.,vQ.y));c=mix(uLeaf,uLeaf2,vI.z)*(uSky*2.6+uSunC*.75)*al;}   // a petal, a leaf, a blade of grass
           else if(k>6.5){float h=r*r;c=(vec3(1.)*exp(-h*26.)*1.25+vec3(.45,.78,1.)*exp(-h*9.)*.60+vec3(.06,.32,1.)*exp(-h*3.2)*.34)*smoothstep(0.,.5,rim);al=exp(-h*20.)*.5;}
           else{float q=(r-.93)/(.018+vI.z*.02);c=vec3(.58,.84,1.)*exp(-q*q)*.8*smoothstep(1.,.985,r);}                                     // the ring that closes on an orb as its moment comes
-          float fz=smoothstep(.6,2.6,vD);gl_FragColor=vec4(c*a*fz,al*a*fz);}`});
+          float fz=k>7.5?smoothstep(2.6,6.,vD):smoothstep(.6,2.6,vD);gl_FragColor=vec4(c*a*fz,al*a*fz);}`});
       this.dots=new THREE.Mesh(g,m);this.dots.frustumCulled=false;this.dots.renderOrder=12;this.g.add(this.dots);this.n=0}
     { // the stroke: a brush of light that hangs where the rabbit poured itself through the air, and dissolves
       const g=new THREE.BufferGeometry();this.tp=new THREE.BufferAttribute(new Float32Array(TR*2*3),3);this.tq=new THREE.BufferAttribute(new Float32Array(TR*2*4),4);this.tp.setUsage(THREE.DynamicDrawUsage);this.tq.setUsage(THREE.DynamicDrawUsage);g.setAttribute('position',this.tp);g.setAttribute('aT',this.tq);const I=[];for(let i=0;i<TR-1;i++){const a=i*2;I.push(a,a+1,a+2,a+1,a+3,a+2)}g.setIndex(I);
@@ -45,15 +46,16 @@ export class Fx{
     // clear walls that catch the light only where they turn away, silk of light flowing back along them, a hoop on every beat
     this.pm=()=>new THREE.ShaderMaterial({uniforms:{...U,uS0:{value:0},uS1:{value:1},uIn:{value:0},uOp:{value:0}},transparent:true,depthWrite:false,side:THREE.DoubleSide,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor,
       vertexShader:RAIL+/*glsl*/`attribute vec4 aC;varying vec4 vC;varying vec3 vP,vN;varying float vD;uniform float uS0,uS1;void main(){float s=position.x,an=position.y;float m=exp(-(s-uS0)/9.)*1.0+exp(-(uS1-s)/9.)*.7;float R=${(3.0).toFixed(1)}*(1.+m)*(1.+.035*sin(an*3.+s*.14-uTime*3.));vec2 o=vec2(cos(an),sin(an));vec4 q=normalize(fx(tQuat,s));vP=place(s,aC.x+o.x*R,aC.y+o.y*R);vN=qr(q,vec3(o,0.));vC=vec4(an,s,aC.z,aC.w);vec4 c=viewMatrix*vec4(vP,1.);vD=-c.z;gl_Position=projectionMatrix*c;}`,
-      fragmentShader:N3+/*glsl*/`varying vec4 vC;varying vec3 vP,vN;varying float vD;uniform float uTime,uBeat,uS0,uS1,uSr,uIn,uOp;uniform vec3 uRab,uSunC;void main(){vec3 V=normalize(cameraPosition-vP);float nv=abs(dot(normalize(vN),V)),fr=pow(1.-nv,2.2);vec2 o=vec2(cos(vC.x),sin(vC.x));float s=vC.y;
+      fragmentShader:N3+/*glsl*/`varying vec4 vC;varying vec3 vP,vN;varying float vD;uniform float uTime,uBeat,uS0,uS1,uSr,uIn,uOp,uNight;uniform vec3 uRab,uSunC;void main(){vec3 V=normalize(cameraPosition-vP);float nv=abs(dot(normalize(vN),V)),fr=pow(1.-nv,2.2);vec2 o=vec2(cos(vC.x),sin(vC.x));float s=vC.y;
         float w=n3(vec3(o*1.7,s*.045+uTime*.9)),w2=n3(vec3(o*3.6+w,s*.11+uTime*2.2));float silk=pow(1.-abs(w),7.)+.6*pow(1.-abs(w2),10.);
         float bt=abs(fract(vC.z+.5)-.5);float b4=abs(fract(vC.z*4.+.5)-.5)*.25;float hoop=max(exp(-pow(bt*vC.w/.34,2.)),exp(-pow(b4*vC.w/.16,2.))*.30),glow=exp(-bt*vC.w/2.2);
         float far=exp(-vD*.017);
         vec3 c=vec3(.012,.085,.52)*(.10+.42*fr)+vec3(.12,.44,1.)*silk*(.07+.36*fr)*(.18+.82*far)+vec3(.45,.78,1.)*pow(fr,4.)*.30*(.12+.88*far)+(vec3(.80,.94,1.)*hoop*(.65+.5*uBeat)+vec3(.05,.28,1.)*glow*.30)*(.55+.45*fr)*(.25+.75*far);
         vec3 L=uRab-vP;c+=vec3(.12,.46,1.)*(.30+1.3*silk)*uIn*.75/(1.+dot(L,L)*.10);
         float e=smoothstep(0.,1.5,s-uS0)*smoothstep(0.,1.5,uS1-s);c+=vec3(.62,.86,1.)*(exp(-abs(s-uS0-1.5)*1.4)+exp(-abs(uS1-1.5-s)*1.4))*mix(.75,.42,uIn);
-        float nr=smoothstep(1.2,8.,vD),fa=exp(-max(vD-60.,0.)*.0045);float a=e*mix(.30,1.,nr)*fa*uOp;gl_FragColor=vec4(c*a*mix(1.,.72,uIn),a*(.04+.30*fr)*mix(1.,.55,uIn));}`});
-    this.sparks=[];this.bursts=[];this.dusts=[]}
+        float nr=smoothstep(1.2,8.,vD),fa=exp(-max(vD-60.,0.)*.0045);float a=e*mix(.30,1.,nr)*fa*uOp;float dy=1.-uNight;   /* by day light has to be deeper than the sky to be seen: the walls take on a clear blue */
+        float ob=(.17+.66*fr+.30*silk*(.3+.7*far))*mix(1.,.62,uIn);c=mix(c,c*.62+vec3(.010,.105,.46)*ob,dy);gl_FragColor=vec4(c*a*mix(1.,.72,uIn),a*mix((.04+.30*fr)*mix(1.,.55,uIn),min(ob*.95,.85),dy));}`});
+    this.sparks=[];this.bursts=[];this.dusts=[];this.leaves=[]}
   // the pipes of a course: each a real tube along the rail, its rows spaced in song time
   setPipes(P,course,base,song){for(const p of this.pipes){this.g.remove(p.m);p.m.geometry.dispose();p.m.material.dispose()}this.pipes=P.map(p=>{const n=Math.ceil((p.t1-p.t0)*46),W=NS+1,A=new Float32Array((n+1)*W*3),C=new Float32Array((n+1)*W*4),I=[];let k=0;for(let i=0;i<=n;i++){const t=lerp(p.t0,p.t1,i/n),s=course.s(t),o=p.off(t),h=base(t)+o[1],b=(t-song.t0)/song.beat;const mb=course.v(t)*song.beat;for(let j=0;j<W;j++,k++){A.set([s,j/NS*Math.PI*2,0],k*3);C.set([o[0],h,b,mb],k*4)}}
       for(let i=0;i<n;i++)for(let j=0;j<NS;j++){const a=i*W+j,b=a+W;I.push(a,b,a+1,b,b+1,a+1)}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(A,3));g.setAttribute('aC',new THREE.BufferAttribute(C,4));g.setIndex(I);const mt=this.pm();mt.uniforms.uS0.value=course.s(p.t0);mt.uniforms.uS1.value=course.s(p.t1);const m=new THREE.Mesh(g,mt);m.frustumCulled=false;m.renderOrder=9;m.visible=false;this.g.add(m);return{p,m,u:mt.uniforms}})}
@@ -62,11 +64,13 @@ export class Fx{
   dot(p,size,alpha,kind,z=0,w=0){if(this.n>=MAX||alpha<=.003)return;const i=this.n++*4;this.aP.array.set([p.x,p.y,p.z,size],i);this.aQ.array.set([alpha,kind,z,w],i)}
   burst(p,size=1){this.bursts.push({p:p.clone(),t:0,size})}
   dust(p,v,size=1.2,life=.5){if(this.dusts.length<46)this.dusts.push({p:p.clone(),v:v.clone(),t:0,life,size,w:Math.random()})}
+  leaf(p,v,life=1.1,size=.13){if(this.leaves.length<90)this.leaves.push({p:p.clone(),v:v.clone(),t:0,life,size,a:Math.random()*6,w:(Math.random()-.5)*16,z:Math.random()})}
   spark(p,v,life=.5,size=.5){if(this.sparks.length<110)this.sparks.push({p:p.clone(),v:v.clone(),t:0,life,size})}
   end(dt,cam,flowVec){ // flowVec: how the world moves past, so loose light is left behind
     const a=new THREE.Vector3(),b=new THREE.Vector3();
     this.sparks=this.sparks.filter(s=>(s.t+=dt)<s.life);for(const s of this.sparks){s.v.multiplyScalar(Math.exp(-dt*2.6));s.p.addScaledVector(s.v,dt).addScaledVector(flowVec,dt*.25*Math.min(1,s.t*2.2));a.copy(s.p).applyMatrix4(cam.matrixWorldInverse);b.copy(s.p).addScaledVector(s.v,.02).addScaledVector(flowVec,.005*Math.min(1,s.t*2.2)).applyMatrix4(cam.matrixWorldInverse);const an=Math.atan2(-(b.x-a.x),b.y-a.y);const k=1-s.t/s.life;this.dot(s.p,s.size*(.5+k),k*k,3,0,an)}
     this.dusts=this.dusts.filter(s=>(s.t+=dt)<s.life);for(const s of this.dusts){s.v.multiplyScalar(Math.exp(-dt*2));s.p.addScaledVector(s.v,dt).addScaledVector(flowVec,dt*.30);const k=s.t/s.life;this.dot(s.p,s.size*(.55+1.5*k),(1-k)*(1-k)*.9,1,0,s.w)}
+    this.leaves=this.leaves.filter(s=>(s.t+=dt)<s.life);for(const s of this.leaves){s.v.multiplyScalar(Math.exp(-dt*2.2));s.v.y-=dt*4;s.p.addScaledVector(s.v,dt).addScaledVector(flowVec,dt*.22);s.a+=s.w*dt;const k=s.t/s.life;this.dot(s.p,s.size,Math.min(1,(1-k)*2.5),8,s.z,s.a)}
     this.bursts=this.bursts.filter(s=>(s.t+=dt)<.42);for(const s of this.bursts){const k=1-(1-s.t/.42)**2;s.p.addScaledVector(flowVec,dt*.06);this.dot(s.p,s.size*(2.2+3.4*k),1,4,k)}
     this.aP.needsUpdate=this.aQ.needsUpdate=true;this.dots.geometry.instanceCount=this.n}
   // pts: [{p:Vector3, a:strength, w:half width, l:metres along, g:age 0..1}] newest first
