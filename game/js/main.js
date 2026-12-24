@@ -132,7 +132,7 @@ function frameRun(dt){
   cam.up.set(lerp(g.U[0],f.U[0],.5),lerp(g.U[1],f.U[1],.5),lerp(g.U[2],f.U[2],.5)).normalize();glide('roll',-clamp(run.lat,-32,32)*.0030*cl,9,dt);cam.up.addScaledVector(tmp2.set(...f.R),camS.roll);
   cam.lookAt(tmp);
   // whatever happens, the rabbit stays in the picture
-  {const hf=Math.tan(cam.fov*Math.PI/360);cam.updateMatrixWorld();const q=dirv(f,run.x,hR+1.4,0,tmp2).applyMatrix4(cam.matrixWorldInverse.copy(cam.matrixWorld).invert());const an=Math.atan2(q.y,Math.max(.5,-q.z)),lo=-Math.atan(hf*(.56-por*.14)),hi=Math.atan(hf*.30);const e=an<lo?an-lo:an>hi?an-hi:0;glide('pit',e,9,dt);cam.rotateX(camS.pit)}
+  {const hf=Math.tan(cam.fov*Math.PI/360);cam.updateMatrixWorld();const q=dirv(f,run.x,hR+1.4,0,tmp2).applyMatrix4(cam.matrixWorldInverse.copy(cam.matrixWorld).invert());const an=Math.atan2(q.y,Math.max(.5,-q.z)),lo=-Math.atan(hf*(.44-por*.08)),hi=Math.atan(hf*.30);const e=an<lo?an-lo:an>hi?an-hi:0;glide('pit',e,10,dt);cam.rotateX(camS.pit)}
   const fv=76+por*10+(15*sp*(.45+.55*run.flowS)+6*pu+3*kk+7*camS.fl-9*hang)*cl;glide('fov',fv,9,dt);cam.fov=camS.fov;cam.near=.25;cam.far=6000;cam.updateProjectionMatrix();cam.updateMatrixWorld();cam.matrixWorldInverse.copy(cam.matrixWorld).invert();
 
   // ---- light
