@@ -269,7 +269,7 @@ export class World{
       if(r()<dens)tree(s+r()*4,(r()<.5?-1:1)*(W*1.06+Math.pow(r(),1.6)*30),8+r()*7);if(r()<dens*.9)tree(s+r()*4,(r()<.5?-1:1)*(W*1.4+18+r()*70),9+r()*8);
       if(r()<.05){const sd=r()<.5?-1:1,x0=W*1.5+r()*50,n=3+Math.floor(r()*5);for(let i=0;i<n;i++)tree(s+(r()*2-1)*13,sd*(x0+(r()*2-1)*10),7+r()*8)}}
     {const rn=rng(91);for(const R of c.roads)for(let q=R.s0+14+rn()*20;q<R.s1-14;q+=16+rn()*34){const b=c.get4(c.bio,q,bi),sd=rn()<.5?-1:1,w=rn()<b[0]+.12?1:rn()<b[1]?2:0,sz=6+rn()*5,x=R.x+sd*(R.w*.86);E.push({s:q,a:[q,x,R.h(q)-.05*sz,sz],b:[Math.floor(rn()*4),rn(),rn(),w],x,sz,w})}
-      for(const A of c.ascents){const s0=c.s(A.t0)-40,s1=c.s(A.te)+60;for(let q=s0;q<s1;q+=7.5){const sd=rn()<.5?-1:1,z=7+rn()*17,y=10+rn()*(A.Y[A.top]+16);P.push({s:q,a:[q,sd*(24+z+rn()*rn()*95),y,z],b:[pf(),rn(),1.4,0]})}}}
+      for(const A of c.ascents){const s0=c.s(A.t0)-40,s1=c.s(A.te)+60;for(let q=s0;q<s1;q+=12){const sd=rn()<.5?-1:1,z=7+rn()*17,y=10+rn()*(A.Y[A.top]+16);P.push({s:q,a:[q,sd*(34+z+rn()*rn()*95),y,z],b:[pf(),rn(),1.4,0]})}}}
     // ---- shade and fallen blossom under them, painted into a map of the land (2 m a point)
     {const rows=Math.ceil(c.N/2/16)+2,D=this.D=new Uint8Array(1024*rows*2);for(const t of E){if(t.a[2]>8)continue;const R=t.sz*.46,q=(cs,cx,rs,rx,ch,v)=>{for(let i=Math.floor((cs-rs)/2);i<=(cs+rs)/2;i++){if(i<0||i>=c.N/2)continue;for(let j=Math.floor((cx-rx)/2+32);j<=(cx+rx)/2+32;j++){if(j<0||j>63)continue;const u=(i*2+1-cs)/rs,w=(j*2-63-cx)/rx,d=u*u+w*w;if(d<1){const o=((i>>4)*1024+64*(i&15)+j)*2+ch;D[o]=Math.min(255,D[o]+v*(1-d)*255)}}}};q(t.s-R*1.3,t.x,R*1.9,R*1.05,0,.85);if(t.w)q(t.s-1,t.x,t.sz*1.0,t.sz*.95,1,.95)}
       U.tDeco.value?.dispose();const tx=new THREE.DataTexture(D,1024,rows,THREE.RGFormat,THREE.UnsignedByteType);tx.unpackAlignment=1;tx.needsUpdate=true;U.tDeco.value=tx}
@@ -285,7 +285,7 @@ export class World{
     const f={};const at=(s,lat,dy)=>{c.frame(Math.min(s,c.N-3),f);const l=Math.hypot(f.R[0],f.R[2])||1;return[f.p[0]+f.R[0]/l*lat,f.p[1]+dy,f.p[2]+f.R[2]/l*lat]};
     const put=(s,lat,dy,sz,kind)=>{const[x,y,z]=at(s,lat,dy);const w=sz*(kind<2?.86:.92),h=sz*(kind<2?1.8:.85);if(clear(x,y,z,w+70,h))F.push({s,a:[x,y,z,sz],b:[kind,r(),0,0]})};
     const mount=(s,x,y,z,R,H)=>{if(pts.every(p=>{const d=Math.hypot(p[0]-x,p[2]-z);return d>R*.82+80||p[1]>y+H*1.25*Math.max(0,1-d/R)+30}))M.push({s,a:[x,y,z,R],b:[H,r(),r(),r()]})};
-    for(let s=0;s<c.len+300;s+=74){const sd=r()<.5?-1:1;if(r()<.75){const R=240+r()*360;const p=at(s,sd*(R*.75+190+r()*520),-150-r()*60);mount(s,...p,R,R*(.50+r()*.42))}if(r()<.45){const R=130+r()*150,p=at(s,-sd*(R*.85+170+r()*240),-130-r()*50);mount(s,...p,R,R*(.62+r()*.45))}
+    for(let s=0;s<c.len+300;s+=118){const sd=r()<.5?-1:1;if(r()<.75){const R=240+r()*360;const p=at(s,sd*(R*.75+190+r()*520),-150-r()*60);mount(s,...p,R,R*(.50+r()*.42))}if(r()<.45){const R=130+r()*150,p=at(s,-sd*(R*.85+170+r()*240),-130-r()*50);mount(s,...p,R,R*(.62+r()*.45))}
       put(s,sd*(170+r()*420),-100-r()*70,60+r()*90,2+Math.floor(r()*2));if(r()<.5)put(s,-sd*(150+r()*260),-80-r()*40,40+r()*50,2+Math.floor(r()*2));if(r()<.40)put(s,sd*(420+r()*900),-160-r()*90,150+r()*230,Math.floor(r()*2))}
     // beyond the finish the world goes on
     c.frame(c.N-3,f);for(let i=0;i<34;i++){const d=200+r()*2300,l=(r()*2-1)*1500;const x=f.p[0]+f.T[0]*d+f.R[0]*l,z=f.p[2]+f.T[2]*d+f.R[2]*l,k=r()<.5?Math.floor(r()*2):2+Math.floor(r()*2),sz=k<2?140+r()*260:80+r()*120;if(clear(x,f.p[1]-140,z,sz+70,sz*1.8))F.push({s:c.len+d,a:[x,f.p[1]-130-r()*90,z,sz],b:[k,r(),0,0]});if(i%3===0&&Math.abs(l)>450){const R=260+r()*380;mount(c.len+d,x+f.R[0]*(l<0?-260:260),f.p[1]-190,z+f.R[2]*(l<0?-260:260),R,R*(.6+r()*.5))}}
@@ -314,7 +314,7 @@ export class World{
 
   // on a slow machine the grass thins out before the picture gets coarse
   thin(k){for(const m of[this.near,this.mid,this.petal])m.geometry.instanceCount=Math.max(700,Math.round(m.geometry.instanceCount*k))}
-  update(s){this.uBase.value=Math.floor(s/6)*6;World.slice(this.puffs,s-9,s+420);World.slice(this.far,s-160,s+2900);World.slice(this.trees,s-12,s+520);World.slice(this.peaks,s-420,s+2600)}
+  update(s){this.uBase.value=Math.floor(s/6)*6;World.slice(this.puffs,s-9,s+420);World.slice(this.far,s-160,s+2900);World.slice(this.trees,s-12,s+520);World.slice(this.peaks,s-260,s+2300)}
 }
 
 // ---- the light of each part of the song
