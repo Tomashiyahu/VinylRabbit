@@ -47,7 +47,7 @@ export class Flame{
         float I=pow(t,1.25)*mix(.52,1.22,tongue);                                                                  // never a flat patch: it is always brighter along the tongues
         float near=1.-smoothstep(.05,.27,length((p-ctr)*vec2(A,1.)));float hot=smoothstep(.50,1.05,I)*near;
         vec3 col=mix(vec3(.006,.035,.46),vec3(.028,.20,1.),smoothstep(.06,.62,I))*I*1.45+vec3(.09,.40,.92)*smoothstep(.42,1.05,I)*I*.72+vec3(.62,.82,1.)*hot*.85+vec3(.30,.62,1.)*pow(c.z,1.4)*.22;
-        vec4 mk=texture2D(M,p);float body=smoothstep(.02,.35,mk.a);col*=(1.-body*.86)*ed*gain;
+        vec4 mk=texture2D(M,p);float body=smoothstep(.02,.35,mk.a);{float l=dot(col,vec3(.24,.42,.34));col=vec3(1.20,1.17,1.10)*l*1.55;}col*=(1.-body*.86)*ed*gain;
         gl_FragColor=vec4(col*1.25,clamp(I*.55,0.,.46)*ed*(1.-body*.9)*min(gain,1.));}`});
     this.mesh=new THREE.Mesh(new THREE.PlaneGeometry(2,2),this.view);this.mesh.frustumCulled=false;this.mesh.renderOrder=20;this.cam=new THREE.PerspectiveCamera();this.init=false;this.last={x:0,y:0};this.size(160,512)}
   size(sh,dh){for(const k of['v0','v1','x0','x1','p0','p1','d0','d1','m0','s0','s1','b0','b1'])this[k]?.dispose();const sw=Math.round(sh*A),dw=Math.round(dh*A);this.sh=sh;this.sw=sw;for(const k of['v0','v1','x0','x1','p0','p1'])this[k]=HRT(sw,sh);for(const k of['d0','d1'])this[k]=HRT(dw,dh);this.m0=HRT(dw,dh,{depth:true});for(const k of['s0','s1','b0','b1'])this[k]=HRT(dw>>2,dh>>2);this.u.tx.value.set(1/sw,1/sh);this.u.dx.value.set(1/dw,1/dh);this.u.q.value=sh/320;this.dirty=true}

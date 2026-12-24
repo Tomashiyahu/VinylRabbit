@@ -35,9 +35,9 @@ const ROOMC=/*glsl*/`uniform vec3 uLamp,uCool;uniform float uLampI,uCoolI;
 // the coat as it was painted on the model: its strokes, the pink of the ears, the brows and the eyes, only a little brighter in the folds
 vec3 coat(vec3 t){float l=dot(t,vec3(.3,.59,.11)),pk=smoothstep(.07,.20,t.r-t.g);vec3 w=mix(t,vec3(1.,.985,.96)*(.50+.52*smoothstep(.22,.90,l)),.62*smoothstep(.20,.42,l)*(1.-pk));return pow(w,vec3(2.0));}
 vec3 roomLit(vec3 tx,vec3 n,vec3 V,float ao){vec3 L=normalize(uLamp),C=normalize(uCool);float d=smoothstep(-.42,.92,dot(n,L)),k=smoothstep(-.40,.95,dot(n,C)),rim=1.-abs(dot(n,V)),sky=n.y*.5+.5;
-  vec3 f=tx*ao*(vec3(1.,.83,.64)*d*1.55*uLampI+vec3(.085,.070,.082)*(.55+.75*sky)+vec3(.20,.40,.78)*k*.78*uCoolI);
+  vec3 f=tx*ao*(vec3(1.,.83,.64)*d*1.55*uLampI+vec3(.085,.070,.082)*(.55+.75*sky)+vec3(.50,.49,.46)*k*.80*uCoolI);
   f+=tx*vec3(.30,.085,.035)*exp(-pow((dot(n,L)+.12)/.26,2.))*.30*uLampI;                        // warmth where the light turns into shade, as in soft skin
-  return f+(vec3(1.,.80,.58)*smoothstep(-.1,.8,dot(n,L))*uLampI*.28+vec3(.32,.62,1.1)*smoothstep(-.25,.7,dot(n,C))*uCoolI*.55)*smoothstep(.45,1.,rim)*rim;}`;
+  return f+(vec3(1.,.80,.58)*smoothstep(-.1,.8,dot(n,L))*uLampI*.28+vec3(.85,.83,.78)*smoothstep(-.25,.7,dot(n,C))*uCoolI*.55)*smoothstep(.45,1.,rim)*rim;}`;
 const _q=new THREE.Quaternion(),_q2=new THREE.Quaternion(),_q3=new THREE.Quaternion(),_v=new THREE.Vector3(),_a=new THREE.Quaternion(),_b=new THREE.Quaternion();
 export class Rabbit{
   async load(base){
@@ -59,18 +59,19 @@ export class Rabbit{
         float up=dot(n,uUp)*.5+.5,sl=clamp(dot(n,normalize(uSun+uUp*.55))*.62+.38,0.,1.),form=up*.58+sl*.42;
         vec3 q=vG*vec3(8.,10.,10.)+vec3(uTime*2.2,-uTime*.6,0.);float w0=n3(q),vein=pow(1.-abs(w0),8.);
         vec3 c=mix(vec3(.010,.050,.36),vec3(.060,.255,.86),smoothstep(.12,.62,form));c=mix(c,vec3(.66,.84,1.),smoothstep(.52,1.02,form+.12*fur)*(.30+.70*fur));c*=.48+.58*fur;{vec3 dy=mix(vec3(.105,.205,.50),vec3(.46,.66,.98),smoothstep(.10,.60,form));dy=mix(dy,vec3(1.,1.,1.02),smoothstep(.42,.95,form+.12*fur)*(.45+.55*fur));dy*=.62+.44*fur;c=mix(dy,c,uNight);}
-        c+=vec3(.12,.42,1.)*pow(fc,2.2)*(.10+.12*uBeat+.08*w0)+vec3(.40,.76,1.)*vein*(.10+.14*uFlow)*(.4+.6*fc);
-        c+=vec3(.92,.98,1.)*pow(rim,3.2)*smoothstep(.40,.95,sl)*1.25+vec3(.07,.34,1.)*pow(rim,1.8)*.34;
+        c=mix(vec3(.30,.31,.35),vec3(1.10,1.07,1.01),smoothstep(.16,.86,form+.10*fur))*(.74+.30*fur);
+        c+=.75*vec3(1.,.98,.93)*pow(fc,2.2)*(.10+.12*uBeat+.08*w0)+vec3(1.,.97,.9)*vein*(.12+.18*uFlow)*(.4+.6*fc);
+        c+=vec3(.92,.98,1.)*pow(rim,3.2)*smoothstep(.40,.95,sl)*1.25-vec3(.10,.09,.07)*pow(rim,1.8)*(1.-sl);
         c=c*(1.-ink*.90)+vec3(.012,.035,.12)*ink;float al=1.;
         // poured into the air it is a stream of pure light: burning at the heart, thinning to blue, and gone at the edges
         if(vM>.01){vec3 k=vec3(vA*7.+uTime*5.,vN.x*1.3,vN.y*1.3+vN.z);float w1=n3(k),w2=n3(k*2.3+7.),hd=clamp(1.-vA,0.,1.);float silk=pow(1.-abs(w1),5.)*.7+pow(1.-abs(w2),7.)*.5;
-          vec3 lq=mix(vec3(.02,.13,.80),vec3(.10,.42,1.),fc)*(.45+.65*fc)+vec3(.55,.83,1.)*silk*fc*(.30+.35*hd)+vec3(1.)*pow(fc,2.6)*(.12+1.05*hd*hd)+vec3(.30,.66,1.)*pow(hd,9.)*.9;float la=smoothstep(.03,.50,fc)*(1.-.72*min(vA*vA,1.));float km=smoothstep(.05,.8,vM);c=mix(c,lq*la,km);al=mix(1.,la*.26,km);}
+          vec3 lq=mix(vec3(.02,.13,.80),vec3(.10,.42,1.),fc)*(.45+.65*fc)+vec3(.55,.83,1.)*silk*fc*(.30+.35*hd)+vec3(1.)*pow(fc,2.6)*(.12+1.05*hd*hd)+vec3(.30,.66,1.)*pow(hd,9.)*.9;{float l=dot(lq,vec3(.24,.42,.34));lq=mix(vec3(.55,.56,.60),vec3(1.15,1.12,1.05),fc)*(.35+.65*fc)+vec3(1.15,1.12,1.05)*l*.9;}float la=smoothstep(.03,.40,fc)*(1.-.62*min(vA*vA,1.));float km=smoothstep(.05,.8,vM);c=mix(c,lq*la,km);al=mix(1.,la*.85,km);}
         c*=mix(uGain*(.96+.16*uFlow),.92+.22*(uGain-1.),vM);
         // the ordinary rabbit in the lamplit room
         if(uLight<.999){float li=litAt(),e=li*(1.-li)*4.;vec3 t0=texture2D(tFur,vUv).rgb;float ey=smoothstep(.36,.20,dot(t0,vec3(.3,.59,.11)));vec3 base=mix(coat(t0),t0*t0,ey);
           // a lid comes down over the painted eye
           if(uBlink>.01){vec3 q=vG-vec3(-.1030,.0270,sign(vG.z)*.0256);vec3 au=vec3(-.77,.64,0.);float y=dot(q,au),x=length(q-au*y);float e=smoothstep(.0195,.0165,length(vec2(x*.92,y*1.25)));float edge=mix(.0125,-.0075,uBlink)+(x*x*42.-.004)*(1.-uBlink);float lid=smoothstep(-.0007,.0007,y-edge)*e;base=mix(base,vec3(.70,.66,.65),lid);ey*=1.-lid;base=mix(base,vec3(.035,.022,.024),exp(-pow((y-edge)/.0013,2.))*e*smoothstep(.0165,.012,x));}
-          vec3 f=roomLit(base,n,V,.92);{vec3 hh=normalize(normalize(uCool)+V);f+=ey*(vec3(.55,.80,1.)*pow(max(dot(n,hh),0.),60.)*uCoolI*2.2+vec3(1.,.8,.6)*pow(max(dot(n,normalize(normalize(uLamp)+V)),0.),90.)*uLampI*1.4);}c=mix(f,c,li)+vec3(.45,.78,1.)*e*1.3;}
+          vec3 f=roomLit(base,n,V,.92);{vec3 hh=normalize(normalize(uCool)+V);f+=ey*(vec3(.55,.80,1.)*pow(max(dot(n,hh),0.),60.)*uCoolI*2.2+vec3(1.,.8,.6)*pow(max(dot(n,normalize(normalize(uLamp)+V)),0.),90.)*uLampI*1.4);}c=mix(f,c,li)+vec3(1.,.97,.9)*e*1.4;}
         gl_FragColor=vec4(c,al);}`,transparent:true,depthWrite:true,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor});mesh.renderOrder=9.5;
     // what the body pours into the flame: R = light, G = heat, B = outline
     const mm=new THREE.ShaderMaterial({uniforms:this.u,vertexShader:VS,fragmentShader:N3+/*glsl*/`uniform float uTime;uniform vec3 uB0,uB1;uniform vec4 uBase;varying vec3 vN,vP,vG;varying vec2 vUv;varying float vM,vA;

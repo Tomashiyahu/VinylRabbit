@@ -15,6 +15,8 @@ float gust(float s,float x,float t){return clamp(.5+.36*sin(s*.052-t*1.9+x*.034+
 `;
 // The record is the land. From the paws a ring of grass runs over it, and then its rim itself runs out to the horizon and the hills come up behind it.
 // uForm: x = how far the ring has come, y = how soft its edge is, z = whether it is still going on, w = where the hole of the record is (metres to the left); uLand: x = how far the land reaches from there, y = how much the record has grown
+// everything that is light is of one matter: white, like milk with a lamp in it
+export const PEARL=`vec3 pearl(vec3 c){float l=dot(c,vec3(.24,.42,.34));return mix(vec3(l)*vec3(1.20,1.17,1.10),c,.06);}\n`;
 export const GROW=`uniform vec4 uForm;uniform vec2 uLand;float growAt(float du,float x,float s){if(uForm.z<.5)return 1.;float j=(sin(s*.21+x*.13)*.5+sin(s*.083-x*.31+2.)*.5)*uForm.y*.35;return smoothstep(0.,1.,min(uForm.x-length(vec2(du,x)),uLand.x-length(vec2(du,x+uForm.w))+j)/uForm.y);}`;
 export const RAIL=FIELD+GROW+/*glsl*/`
 uniform highp sampler2D tPos,tQuat,tShape,tKick,tBio;uniform sampler2D tG,tT;uniform float uK,uSr,uN,uTime,uBass,uBeat;uniform vec3 uCr;uniform vec2 uKicks[3];
@@ -93,7 +95,7 @@ export class World{
           float loud=texture2D(tSpec,vec2(clamp((gr-.36)/.62,0.,1.),.5)).r;
           vec3 d=mix(vec3(.008,.018,.05),uMid*.22,.35+.3*g2)+uSunC*wd*(.10+.17*g*g2)*turn*(1.+uBass*1.3)+uMid*g*.035+uSunC*vec3(.30,.55,1.)*loud*loud*(.05+.10*g)*(.4+uFlow);
           // every light you drink is poured back into it: the grooves fill from the rim inward, as they did in the room
-          {float e=1.-uRecF*.655,lit=smoothstep(e-.012,e+.03,R)*smoothstep(.34,.36,R)*step(.002,uRecF);float n1=n2(vec2(gr*31.,an*1.6+uSpin*.4))*.6+n2(vec2(gr*90.,3.))*.5;float th=pow(.5+.5*sin(gr*190.),3.);d+=(vec3(.012,.07,.36)+vec3(.10,.38,1.)*th*(.25+1.1*n1*n1)+vec3(.60,.85,1.)*th*n1*n1*.55)*lit*(.42+.30*uBeat+.5*uRecH);d+=vec3(.70,.90,1.)*exp(-abs(R-e)*mix(70.,34.,uRecH))*(.55+1.6*uRecH)*step(.004,uRecF)*(1.-smoothstep(.97,1.,uRecF));}
+          {float e=1.-uRecF*.655,lit=smoothstep(e-.012,e+.03,R)*smoothstep(.34,.36,R)*step(.002,uRecF);float n1=n2(vec2(gr*31.,an*1.6+uSpin*.4))*.6+n2(vec2(gr*90.,3.))*.5;float th=pow(.5+.5*sin(gr*190.),3.);d+=vec3(1.15,1.12,1.05)*(.045+.36*th*(.25+1.1*n1*n1)+.5*th*n1*n1*.55)*lit*(.42+.30*uBeat+.5*uRecH);d+=vec3(.70,.90,1.)*exp(-abs(R-e)*mix(70.,34.,uRecH))*(.55+1.6*uRecH)*step(.004,uRecF)*(1.-smoothstep(.97,1.,uRecF));}
           float lab=smoothstep(.345,.335,R);vec3 L=mix(uSunC,vec3(1.),.35)*(.62+.35*uBass)*(1.-.35*smoothstep(.0,.33,R));L*=1.-.35*smoothstep(.004,.0,abs(R-.27))-.6*smoothstep(.016,.0,abs(q.y*cos(uSpin)-q.x*sin(uSpin)+.17))*step(R,.26)*step(abs(q.x*cos(uSpin)+q.y*sin(uSpin)),.12);
           d=mix(d,L,lab);d=mix(d,vec3(.0),smoothstep(.034,.028,R));d+=uSunC*smoothstep(.955,1.,R)*(1.1+uBeat);
           c=mix(c,d,in1);}c=mix(c0,c,ab0);}
@@ -111,11 +113,11 @@ export class World{
         float g0=chasm(s,x);float gw=grown(s,x);vO=gw;float gu=gw*gw*(3.-2.*gw);vG=g0*gw;float h=land(sh,k,bi,s,x)-g0;float e=1.4;float sink=smoothstep(560.,900.,s-uSr);h-=sink*sink*70.;vec4 sh2=fx(tShape,s+e),k2=fx(tKick,s+e);float hs=(land(sh2,k2,bi,s+e,x)-chasm(s+e,x)-h-sink*sink*70.)/(e*uK),hx=(land(sh,k,bi,s,x+e*.7)-land(sh,k,bi,s,x-e*.7))/(1.4*e);
         vec3 T=qr(q,vec3(0,0,-1)),R=qr(q,vec3(1,0,0)),Up=qr(q,vec3(0,1,0));hs*=gu;hx*=gu;h*=gu;vN=normalize(Up-T*hs-R*hx);vT=normalize(T+Up*hs);vR=normalize(R+Up*hx);
         vP=uK*(fx(tPos,s).xyz-uCr)+R*x+Up*h;vC=vec4(s,x,sh.y,sh.z);vB=bi;vH=h;vW=hillAmp(sh,x);gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.);}`,
-      fragmentShader:NOISE+GROOVE+LIGHT+TURF+FIELD+GROW+/*glsl*/`uniform sampler2D tG,tT,tGrs;uniform highp sampler2D tDeco;uniform float uTime,uBass,uBeat,uSr,uK,uFlow,uNight;uniform vec4 uRip[4],uOrb[4];uniform vec2 uKicks[3];uniform float uLevel;varying vec3 vP,vN,vT,vR;varying vec4 vC,vB;varying float vH,vG,vW,vO;
+      fragmentShader:PEARL+NOISE+GROOVE+LIGHT+TURF+FIELD+GROW+/*glsl*/`uniform sampler2D tG,tT,tGrs;uniform highp sampler2D tDeco;uniform float uTime,uBass,uBeat,uSr,uK,uFlow,uNight;uniform vec4 uRip[4],uOrb[4];uniform vec2 uKicks[3];uniform float uLevel;varying vec3 vP,vN,vT,vR;varying vec4 vC,vB;varying float vH,vG,vW,vO;
       vec2 deco(float s,float x){vec2 p=vec2(s*.5,x*.5+32.);if(p.y<1.||p.y>62.)return vec2(0.);vec2 i=floor(p-.5),f=p-.5-i;ivec2 q=ivec2(i);vec2 r=vec2(0.);for(int k=0;k<4;k++){ivec2 o=ivec2(k&1,k>>1);ivec2 c=q+o;r+=texelFetch(tDeco,ivec2(c.y+64*(c.x&15),c.x>>4),0).rg*(o.x==1?f.x:1.-f.x)*(o.y==1?f.y:1.-f.y);}return r;}
       void main(){float al=(1.-smoothstep(48.,102.,vG))*smoothstep(-128.,-62.,vH+vG*.6);if(al<.004)discard;float s=vC.x,x=vC.y,a=abs(x);vec3 V=cameraPosition-vP;float d=length(V);V/=d;
         // still a record here
-        float gr=1.;vec3 vin=vec3(0.);if(uForm.z>.5){float nz=(n2(vec2(s,x)*.9)-.5)*.16+(n2(vec2(s,x)*3.1)-.5)*.10;float vG0=growAt((s-uSr)*uK,x,s);gr=smoothstep(.10,.45,vG0+nz);float u=(s-uSr)*uK,q=sqrt((x+uForm.w)*(x+uForm.w)+u*u)-uForm.w,dr=length(vec2(u,x));vin=vec3(.0045,.0045,.006)+grooves(q,dr,s*uK,uTime,uLand.y)*1.15;float eg=exp(-pow((vG0+nz-.12)/.13,2.));vin+=(vec3(.06,.26,.85)*.55+vec3(.62,.88,1.)*pow(eg,5.)*1.1)*eg*exp(-dr*.004);float lt=smoothstep(14.,4.,uLand.y);vin*=lt;al*=mix(smoothstep(.0,.8,gr),1.,lt);if(gr<.004)discard;}
+        float gr=1.;vec3 vin=vec3(0.);if(uForm.z>.5){float nz=(n2(vec2(s,x)*.9)-.5)*.16+(n2(vec2(s,x)*3.1)-.5)*.10;float vG0=growAt((s-uSr)*uK,x,s);gr=smoothstep(.10,.45,vG0+nz);float u=(s-uSr)*uK,q=sqrt((x+uForm.w)*(x+uForm.w)+u*u)-uForm.w,dr=length(vec2(u,x));vin=vec3(.0045,.0045,.006)+pearl(grooves(q,dr,s*uK,uTime,uLand.y))*1.4;float eg=exp(-pow((vG0+nz-.12)/.13,2.));vin+=(vec3(.30,.29,.27)+vec3(1.,.97,.9)*pow(eg,5.)*1.1)*eg*exp(-dr*.004);float lt=smoothstep(14.,4.,uLand.y);vin*=lt;al*=mix(smoothstep(.0,.8,gr),1.,lt);if(gr<.004)discard;}
         vec2 u=vec2(s+vG*.8,x+sign(x)*max(vH-1.5,0.)*.7*smoothstep(9.,20.,a));vec2 ub=vec2(u.x*.8-u.y*.6,u.x*.6+u.y*.8);
         vec3 t1=texture2D(tGrs,u/3.9).rgb,t2=texture2D(tGrs,ub/14.7+.21).rgb,t3=texture2D(tGrs,u/61.+.63).rgb;float f1=smoothstep(34.,6.,d),f2=smoothstep(210.,30.,d);
         vec2 tp=landUV(vC.x,x);vec4 tr=texture2D(tT,tp);vec2 dn=(tr.gb-textureLod(tT,tp,3.2).gb)*vW*1.25+((texture2D(tT,tp*3.1+.17).gb)*.30+vec2(0.))*vW*smoothstep(10.,40.,abs(x));                   // the small spurs and gullies the mesh is too coarse for
@@ -140,8 +142,8 @@ export class World{
         // the bass breathes from the hollows, softly
         c+=col*uSunC*uBass*uBass*.22*uLevel*(1.-lane*.6)*exp(-d*.006);
         // the rabbit's own light, and rings that run out from every catch and landing
-        vec3 L=uRab-vP;float ld=dot(L,L);float rl=uRabI*.60/(1.+ld*.075);c+=(col*.9+vec3(.010,.035,.075))*vec3(.35,.85,1.6)*rl*(.35+.65*clamp(dot(N,normalize(L)),0.,1.))*1.6;
-        for(int i=0;i<4;i++){vec4 o=uOrb[i];vec3 q=o.xyz-vP;float e=dot(q,q);c+=(col+.03)*vec3(.55,1.05,1.7)*o.w*1.8/(1.+e*.13);}
+        vec3 L=uRab-vP;float ld=dot(L,L);float rl=uRabI*.60/(1.+ld*.075);c+=(col*.9+vec3(.010,.035,.075))*vec3(1.05,1.0,.88)*rl*(.35+.65*clamp(dot(N,normalize(L)),0.,1.))*1.6;
+        for(int i=0;i<4;i++){vec4 o=uOrb[i];vec3 q=o.xyz-vP;float e=dot(q,q);c+=(col+.03)*vec3(1.15,1.08,.95)*o.w*1.8/(1.+e*.13);}
         {float dd=abs(vC.x-uSr)+a*.35,r=0.;for(int i=0;i<3;i++){float q=(uKicks[i].x-dd/230.)/.055;r+=uKicks[i].y*exp(-q*q);}c+=(col*uSunC*1.0)*r*exp(-dd*.0035)*smoothstep(8.,70.,dd)*(.25+v)*mix(1.,.35,lane)*.9;}
         c+=dropGlow(length(vP-cameraPosition))*(.10+.55*v)*(1.-lane*.5);
         for(int i=0;i<4;i++){vec4 r=uRip[i];if(r.z<1.6&&r.z>=0.){float q=length(vec2((vC.x-r.x)*uK,x-r.y)),w=.8+r.z*3.2,rr=r.z*30.*(1.-r.z*.22);float g=exp(-pow((q-rr)/w,2.))*exp(-r.z*2.6)*r.w;c+=(col*2.2+vec3(.05,.12,.2))*g*(.25+.9*v)*.9;}}
@@ -169,7 +171,7 @@ export class World{
         gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
       fragmentShader:LIGHT+/*glsl*/`varying vec4 vC4;varying vec3 vP;varying vec2 vQ;varying float vFl,vLt;uniform vec4 uOrb[4];void main(){vec3 V=normalize(cameraPosition-vP);float fs=pow(max(dot(-V,uSun),0.),2.5);if(vFl>.5&&length(vQ)*(1.+.22*cos(atan(vQ.y,vQ.x)*5.))>1.)discard;float t=vC4.a;
         vec3 c=vC4.rgb*(mix(uShade,uSky,.75)*2.6*t+uSunC*(.42*t+fs*t*(.92+.33*vFl)));if(vFl>.5)c+=vC4.rgb*uSky*.6+vec3(.8,.5,.05)*smoothstep(.35,.2,length(vQ))*.5+vec3(.30,.62,1.)*vLt*1.5;
-        vec3 L=uRab-vP;c+=(vC4.rgb*.9+.012)*vec3(.35,.85,1.6)*uRabI*1.0*t/(1.+dot(L,L)*.075);for(int i=0;i<4;i++){vec4 o=uOrb[i];vec3 q=o.xyz-vP;c+=(vC4.rgb+.02)*vec3(.55,1.05,1.7)*o.w*1.8*t/(1.+dot(q,q)*.13);}
+        vec3 L=uRab-vP;c+=(vC4.rgb*.9+.012)*vec3(1.05,1.0,.88)*uRabI*1.0*t/(1.+dot(L,L)*.075);for(int i=0;i<4;i++){vec4 o=uOrb[i];vec3 q=o.xyz-vP;c+=(vC4.rgb+.02)*vec3(1.15,1.08,.95)*o.w*1.8*t/(1.+dot(q,q)*.13);}
         c=aerial(c,vP-cameraPosition,.00135);gl_FragColor=vec4(c*(1.-uDim*.45),1.);}`});
     const mesh=new THREE.Mesh(g,m);mesh.frustumCulled=false;mesh.renderOrder=1;this.g.add(mesh);return mesh}
 
@@ -190,7 +192,7 @@ export class World{
     const m=this.peaks,g=m.geometry;g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(P),3));g.setIndex(I);m.material.transparent=false;m.material.depthWrite=true;m.material.blending=THREE.NoBlending;m.material.side=THREE.FrontSide}
 
   treeMesh(){this.trees=this.itemMesh(0,6,/*glsl*/`varying vec2 vU,vQ;varying vec4 vI;varying vec3 vP,vF;uniform vec3 uSun;
-    void main(){int i=uEnd-gl_InstanceID;vec4 a=it(tIA,i),b=it(tIB,i);float s=a.x,x=a.y;vec4 q=normalize(fx(tQuat,s)),sh=fx(tShape,s),k=fx(tKick,s),bi=fx(tBio,s);float g=(land(sh,k,bi,s,x)-chasm(s,x))*smoothstep(.0,1.,grown(s,x));vec3 Up=normalize(mix(qr(q,vec3(0,1,0)),vec3(0.,1.,0.),.55)),c=place(s,x,g+a.z);
+    void main(){int i=uEnd-gl_InstanceID;vec4 a=it(tIA,i),b=it(tIB,i);float s=a.x,x=a.y;vec4 q=normalize(fx(tQuat,s)),sh=fx(tShape,s),k=fx(tKick,s),bi=fx(tBio,s);float g=(land(sh,k,bi,s,x)-chasm(s,x))*smoothstep(.0,1.,grown(s,x));if(a.z>8.)g=0.;vec3 Up=normalize(mix(qr(q,vec3(0,1,0)),vec3(0.,1.,0.),.55)),c=place(s,x,g+a.z);
       vec3 f=normalize(c-cameraPosition),r=normalize(cross(f,Up));float t=position.y*.5+.5,sz=a.w;{float gw=grown(s,x);float up1=smoothstep(.55,1.,gw);sz*=up1*(1.+.18*sin(up1*3.14159));}float gu=gust(s,x,uTime),kh=0.;for(int j=0;j<3;j++){float dd=abs(s-uSr)+abs(x)*.35,z=(uKicks[j].x-dd/230.)/.09;gu+=uKicks[j].y*exp(-z*z)*.8;float u=(uKicks[j].x-dd/260.)/.36;if(u>0.&&u<1.)kh=max(kh,sin(3.14159*pow(u,.7))*uKicks[j].y);}kh*=uLevel;
       float va=b.x,cx=va>.5&&va<1.5?.356:.5;float fl=b.y>.5?1.:-1.;vec3 p=c+r*(position.x*.5+(.5-cx)*fl)*sz+Up*(t*sz*(1.+.13*kh)-.05*sz+kh*.05*sz)+r*(gu*.07+.014*sin(uTime*3.+s))*t*t*sz+Up*0.;
       vec2 u=vec2(position.x*fl*.5+.5,1.-t);u=clamp(u,.003,.997);vU=(vec2(mod(va,2.),floor(va*.5))+u)*.5;vQ=vec2(position.x,t);vP=p;float d=length(c-cameraPosition);vI=vec4(d,fract(a.x*.137+b.y),smoothstep(3.,9.,d)*smoothstep(520.,430.,s-uSr),b.z);
@@ -201,7 +203,7 @@ export class World{
       vec3 al0=mix(vF*(.82+.36*m.b),vec3(.085,.062,.050),m.g);
       vec3 c=al0*(mix(uShade,uSky,.35+.65*vQ.y)*3.0*(.25+.95*t.b)+uSunC*(t.r*.62+t.g*(.25+1.25*fs)*(1.-m.g)));
       c+=al0*uSunC*zap(vI.y)*(.4+t.b)*.8*(1.-m.g);                                                                     // the snare shakes light out of the crowns
-      vec3 L=uRab-vP;c+=(al0+.01)*vec3(.35,.85,1.6)*uRabI*1.1/(1.+dot(L,L)*.045)*(.3+t.b);for(int i=0;i<4;i++){vec4 o=uOrb[i];vec3 q=o.xyz-vP;c+=(al0+.01)*vec3(.55,1.05,1.7)*o.w*1.4/(1.+dot(q,q)*.10);}
+      vec3 L=uRab-vP;c+=(al0+.01)*vec3(1.05,1.0,.88)*uRabI*1.1/(1.+dot(L,L)*.045)*(.3+t.b);for(int i=0;i<4;i++){vec4 o=uOrb[i];vec3 q=o.xyz-vP;c+=(al0+.01)*vec3(1.15,1.08,.95)*o.w*1.4/(1.+dot(q,q)*.10);}
       c+=dropGlow(length(vP-cameraPosition))*(.15+.5*t.b)*al0*2.;c=aerial(c,vP-cameraPosition,.00135)*(1.-uDim*.45);gl_FragColor=vec4(c*al,al);}`)}
 
   // what drifts in the air: blossom, leaves, seeds; after dark, fireflies
@@ -236,7 +238,7 @@ export class World{
       vec3 rd=normalize(vP-cameraPosition);float fs=pow(max(dot(rd,uSun),0.),3.);
       vec3 c=mix(uShade*.9,uSky*1.05,t.b)*(.45+.75*t.b)+uSunC*t.r*.13+uSunC*t.g*(.20+.95*fs);
       c+=uSunC*pow(1.-al,2.)*al*(.25+1.6*fs);                                     // thin edges take the light
-      vec3 L=uRab-vP;c+=vec3(.36,.72,1.)*uRabI/(1.+dot(L,L)*.03)*(.35+.5*t.r)*.8;c+=mix(vec3(.25,.55,1.),uSunC,.35)*zap(vId)*t.b*al*.85+dropGlow(length(vP-cameraPosition))*(.3+.7*t.r);
+      vec3 L=uRab-vP;c+=vec3(.75,.73,.68)*uRabI/(1.+dot(L,L)*.03)*(.35+.5*t.r)*.8;c+=mix(vec3(.25,.55,1.),uSunC,.35)*zap(vId)*t.b*al*.85+dropGlow(length(vP-cameraPosition))*(.3+.7*t.r);
       c=aerial(c,vP-cameraPosition,.0021)*(1.-uDim*.45);gl_FragColor=vec4(c*al,al);}`)}
 
   farMesh(){this.far=this.itemMesh(0,-5,/*glsl*/`uniform sampler2D tSpec;varying vec2 vU,vQ;varying float vD,vY,vId;varying vec3 vP;
@@ -266,8 +268,10 @@ export class World{
       if(st&&b[0]+b[1]>.4){for(const sd of[-1,1])if(r()<.80)tree(s+r()*3,sd*(W*(1.02+r()*.22)),11+r()*5)}
       if(r()<dens)tree(s+r()*4,(r()<.5?-1:1)*(W*1.06+Math.pow(r(),1.6)*30),8+r()*7);if(r()<dens*.9)tree(s+r()*4,(r()<.5?-1:1)*(W*1.4+18+r()*70),9+r()*8);
       if(r()<.05){const sd=r()<.5?-1:1,x0=W*1.5+r()*50,n=3+Math.floor(r()*5);for(let i=0;i<n;i++)tree(s+(r()*2-1)*13,sd*(x0+(r()*2-1)*10),7+r()*8)}}
+    {const rn=rng(91);for(const R of c.roads)for(let q=R.s0+14+rn()*20;q<R.s1-14;q+=16+rn()*34){const b=c.get4(c.bio,q,bi),sd=rn()<.5?-1:1,w=rn()<b[0]+.12?1:rn()<b[1]?2:0,sz=6+rn()*5,x=R.x+sd*(R.w*.86);E.push({s:q,a:[q,x,R.h(q)-.05*sz,sz],b:[Math.floor(rn()*4),rn(),rn(),w],x,sz,w})}
+      for(const A of c.ascents){const s0=c.s(A.t0)-40,s1=c.s(A.te)+60;for(let q=s0;q<s1;q+=7.5){const sd=rn()<.5?-1:1,z=7+rn()*17,y=10+rn()*(A.Y[A.top]+16);P.push({s:q,a:[q,sd*(24+z+rn()*rn()*95),y,z],b:[pf(),rn(),1.4,0]})}}}
     // ---- shade and fallen blossom under them, painted into a map of the land (2 m a point)
-    {const rows=Math.ceil(c.N/2/16)+2,D=this.D=new Uint8Array(1024*rows*2);for(const t of E){const R=t.sz*.46,q=(cs,cx,rs,rx,ch,v)=>{for(let i=Math.floor((cs-rs)/2);i<=(cs+rs)/2;i++){if(i<0||i>=c.N/2)continue;for(let j=Math.floor((cx-rx)/2+32);j<=(cx+rx)/2+32;j++){if(j<0||j>63)continue;const u=(i*2+1-cs)/rs,w=(j*2-63-cx)/rx,d=u*u+w*w;if(d<1){const o=((i>>4)*1024+64*(i&15)+j)*2+ch;D[o]=Math.min(255,D[o]+v*(1-d)*255)}}}};q(t.s-R*1.3,t.x,R*1.9,R*1.05,0,.85);if(t.w)q(t.s-1,t.x,t.sz*1.0,t.sz*.95,1,.95)}
+    {const rows=Math.ceil(c.N/2/16)+2,D=this.D=new Uint8Array(1024*rows*2);for(const t of E){if(t.a[2]>8)continue;const R=t.sz*.46,q=(cs,cx,rs,rx,ch,v)=>{for(let i=Math.floor((cs-rs)/2);i<=(cs+rs)/2;i++){if(i<0||i>=c.N/2)continue;for(let j=Math.floor((cx-rx)/2+32);j<=(cx+rx)/2+32;j++){if(j<0||j>63)continue;const u=(i*2+1-cs)/rs,w=(j*2-63-cx)/rx,d=u*u+w*w;if(d<1){const o=((i>>4)*1024+64*(i&15)+j)*2+ch;D[o]=Math.min(255,D[o]+v*(1-d)*255)}}}};q(t.s-R*1.3,t.x,R*1.9,R*1.05,0,.85);if(t.w)q(t.s-1,t.x,t.sz*1.0,t.sz*.95,1,.95)}
       U.tDeco.value?.dispose();const tx=new THREE.DataTexture(D,1024,rows,THREE.RGFormat,THREE.UnsignedByteType);tx.unpackAlignment=1;tx.needsUpdate=true;U.tDeco.value=tx}
     // ---- small clouds: islands in the chasms, and a few that rest against the slopes
     for(let s=20;s<c.N-20;s+=2.6){const sh=c.get4(c.shape,s,a),z=sh[2],W=sh[1];const side=r()<.5?-1:1,u=r();

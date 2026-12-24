@@ -1,6 +1,6 @@
 // The course: the song, turned into land. Everything is measured along a rail:
 // s = metres along it, x = metres to the right, h = metres above it.
-import{lerp,clamp,smooth,rng,shapeOf,ROADH}from'./song.js';
+import{lerp,clamp,smooth,rng,shapeOf}from'./song.js';
 export const DS=1,TW=1024,G=34,LANES=[-12,-4,4,12];
 const D=Math.PI/180;
 
@@ -43,12 +43,16 @@ export function planMoves(song){
   const EN=song.dur-(song.tail||3.2),end0=T(Math.round(EN-song.t0>0?(EN-song.t0)/B:0)/4);let e=song.t0+.8*B;
   // the great leaps are placed first; small ones find room between them, so that no loud bar is without its jump
   for(const q of bars)if((q.k==='drop'||q.k==='verse'&&q.i%2===1)&&!q.hush){leap(q.b,2,1.5,{k:.9});leap(q.b,0,1.5,{k:.9})}
-  // upper paths: strips of land that hang beside the way, one to every eight bars where the song is singing. Nothing else happens under them and on the way up
-  const RD=[],nb=Math.max(2,Math.min(4,Math.round(5.2/bar)));{let z=1;for(const s of song.sections){const k=s.kind.replace(/\d/,'');if(!['verse','drop','break'].includes(k))continue;for(let b=s.from+Math.min(4,Math.max(2,s.to-s.from-nb));b+nb<=s.to;b++){const ta=T(b),tb=T(b+nb)-.2*B;if(ta<T(5)||tb>end0-2*bar||RD.length&&ta<RD[RD.length-1].tb+3.2*bar)continue;if(W.some(w=>w.t<tb+.5*B&&w.e>ta-1.4*bar)){continue}let h=false;for(let q=b-1;q<b+nb;q++)if(bars[q]?.hush)h=true;if(h)continue;z=-z;RD.push({ta,tb,t0:ta-.35,t1:tb+.12,side:z,x:z*9.0,w:4.0});b+=nb+3}}}
-  const fl=[],rk=f=>f.air+(f.slam?3:0)+(f.gap?1:0);for(const f of F.sort((p,q)=>rk(q)-rk(p)||p.t-q.t)){if(f.t<e||f.e>end0-1.2*B||RD.some(r=>f.e>r.ta-1.5*bar&&f.t<r.tb+.7*B)||W.some(w=>f.t>w.t-.4*B&&f.t<w.e+.5*B||f.e>w.t-.6*B&&f.e<w.e)||fl.some(g=>f.t<g.e+1.3*B&&g.t<f.e+1.3*B))continue;fl.push(f)}fl.sort((p,q)=>p.t-q.t);
+  // ascents: stairs of light that leave the ground and go up through three storeys of land, 24, 52 and 88 metres above the way. U = one step of it: about as long as a breath.
+  // Lights climb during the even steps; land hangs beside the way from the end of its climb until the whole ascent is over
+  const U=Math.max(1,Math.round(2.7/bar))*bar,RD=[],AS=[];{let z=1,last=-9,k=0;for(let b=4;b<bars.length;b++){const q=bars[b],t0=T(b);if(q.k==='intro'||q.k==='outro'||q.i%2)continue;if(t0<last+1.8*U)continue;let top=q.k==='drop'||k%3===2?3:2;if(t0+(2*top+2)*U>end0-bar)top=2;if(t0+6*U>end0-bar)break;
+      z=-z;const A={t0,U,top,side:z,te:t0+(2*top+2)*U,X:[0,z*9,-z*15,z*3],Y:[0,24,52,88],roads:[null]};for(let j=1;j<=top;j++){const e=j===top?2*top+1:2*top,r={tier:j,A,ta:t0+(2*j-1)*U,tb:t0+e*U,x:A.X[j],w:[0,5.6,6.4,7.4][j],H:A.Y[j]};r.t0=r.ta-.45;r.t1=r.tb+.12;A.roads.push(r);RD.push(r)}
+      AS.push(A);last=A.te;k++}
+    for(let i=W.length-1;i>=0;i--)if(AS.some(A=>W[i].t<A.te&&W[i].e>A.t0-bar))W.splice(i,1)}
+  const fl=[],rk=f=>f.air+(f.slam?3:0)+(f.gap?1:0);for(const f of F.sort((p,q)=>rk(q)-rk(p)||p.t-q.t)){if(f.t<e||f.e>end0-1.2*B||f.H>10&&AS.some(A=>f.e>A.t0-.2*bar&&f.t<A.te+.5*bar)||AS.some(A=>f.e>A.t0-.6*B&&f.t<A.t0+.8*U)||W.some(w=>f.t>w.t-.4*B&&f.t<w.e+.5*B||f.e>w.t-.6*B&&f.e<w.e)||fl.some(g=>f.t<g.e+1.3*B&&g.t<f.e+1.3*B))continue;fl.push(f)}fl.sort((p,q)=>p.t-q.t);
   fl.push({t:end0,e:end0+2*(song.dur-end0)+2,air:9,H:74,h:7,gap:true,final:true});
   M.push({type:'pitch',t:end0-1.5*B,v:4},{type:'pitch',t:end0+.3,v:2},{type:'pipe',t:end0-3*B,v:2},{type:'wall',t:end0-3*B,v:[16,.8]},{type:'ridge',t:end0-3*B,v:1});
-  return{keys:M.filter(m=>m.t<end0+1).sort((p,q)=>p.t-q.t),flights:fl,walls:W.filter(w=>w.e<end0-2*B),end0,roads:RD}}
+  return{keys:M.filter(m=>m.t<end0+1).sort((p,q)=>p.t-q.t),flights:fl,walls:W.filter(w=>w.e<end0-2*B),end0,roads:RD,ascents:AS}}
 
 // which country each part of the song runs through: green meadow, blossoming trees, golden autumn. A build already leads into the land of its drop.
 export function landsOf(song){let v=0,d=0;const S=song.sections,drop=()=>['bloom','gold'][d%2],L=S.map((s,i)=>{const k=s.kind.replace(/\d/,'');if(k==='verse')return['meadow','bloom','gold','meadow'][v++%4];if(k==='drop')return[drop(),d++][0];if(k==='build')return S[i+1]&&S[i+1].kind.startsWith('drop')?drop():'meadow';if(k==='break')return'dusk';if(k==='outro')return'bloom';return'meadow'});return L}
@@ -58,11 +62,11 @@ export const qrot=(q,v)=>{const[x,y,z,w]=q,[a,b,c]=v,ix=w*a+y*c-z*b,iy=w*b+z*a-x
 
 export class Course{
   constructor(song,plan){
-    const moves=plan.keys;this.song=song;this.plan=plan;this.flights=plan.flights;this.walls=plan.walls;this.end0=plan.end0;this.roads=plan.roads;const B=song.beat,r=rng(5),{bars}=shapeOf(song);
+    const moves=plan.keys;this.song=song;this.plan=plan;this.flights=plan.flights;this.walls=plan.walls;this.end0=plan.end0;this.roads=plan.roads;this.ascents=plan.ascents;const B=song.beat,r=rng(5),{bars}=shapeOf(song);
     // ---- progress: song time ↔ metres. Speed belongs to the section; it eases between sections.
     const LEAD=6,TAIL=9;this.tA=-LEAD;this.dtS=1/120;const n=Math.ceil((song.dur+LEAD+TAIL)*120)+2,V=new Float32Array(n),S=new Float64Array(n);
     const secT=t=>{const b=(t-song.t0)/(4*B);let s=song.sections[0];for(const q of song.sections)if(b>=q.from-0.001)s=q;return s};this.secT=secT;
-    for(let i=0;i<n;i++){const b=(i/120-LEAD+.2*B-song.t0)/(4*B),q=bars[clamp(Math.floor(b),0,bars.length-1)];let v=lerp(37,80,Math.pow(q.e,1.15));if(q.k==='drop')v=Math.max(v,74)*(q.i<2?1.12:1);if(q.k==='build')v*=lerp(1,.80,q.i/Math.max(1,q.n-1));if(q.k==='break')v=Math.min(v,46);if(q.hush)v=40;V[i]=b<0?42:v}
+    for(let i=0;i<n;i++){const b=(i/120-LEAD+.2*B-song.t0)/(4*B),q=bars[clamp(Math.floor(b),0,bars.length-1)];let v=lerp(58,116,Math.pow(q.e,1.1));if(q.k==='drop')v=Math.max(v,108)*(q.i<2?1.12:1);if(q.k==='build')v*=lerp(1,.80,q.i/Math.max(1,q.n-1));if(q.k==='break')v=Math.min(v,70);if(q.hush)v=56;V[i]=b<0?46:v}
     for(let pass=0;pass<2;pass++){let v=V[0];const k=1-Math.exp(-1/120/0.5);for(let i=0;i<n;i++){v+=(V[i]-v)*k;V[i]=v}v=V[n-1];for(let i=n-1;i>=0;i--){v+=(V[i]-v)*k;V[i]=v}}
     for(let i=1;i<n;i++)S[i]=S[i-1]+V[i]/120;this.V=V;this.S=S;this.nT=n;this.len=S[n-1];
     const N=this.N=Math.ceil(this.len/DS)+2;this.rows=Math.ceil(N/TW);const sz=TW*this.rows*4;
@@ -97,9 +101,11 @@ export class Course{
     // ---- the drummer walks ahead of us: every kick of the song is a dip in the ground, and between two of them it swells
     {const K=(song.events?.kick||[]).filter(k=>k[1]>.3);this.dips=[];for(let j=0;j<K.length-1;j++){const[t0,g]=K[j],t1=K[j+1][0],d=t1-t0;if(d<.26||d>1.5*B+.3||t1>this.end0-B)continue;const q=shapeOf(song).at((t0+t1)/2);if(q.k==='break'||q.k==='intro'||q.hush)continue;
         const sa=this.s(t0),sb=this.s(t1);if(this.flights.some(m=>sb>m.s-m.Lr-2&&sa<m.sE+this.v(m.e)*.42)||this.walls.some(w=>t1>w.t-.2*B&&t0<w.e+.2*B))continue;const A=clamp((sb-sa)*.030,.45,1.25)*(.5+.65*q.e)*Math.min(1,g+.25);this.dips.push(t0);for(let i=Math.ceil(sa);i<sb;i++)add(i,A*Math.sin(Math.PI*(i-sa)/(sb-sa))**2)}}
-    this.layRoads(ROADH)}
-  // the line of an upper path: the ground below it, smoothed over, and lifted
-  layRoads(H){for(const r of this.roads){const a=this.s(r.t0)-2,b=this.s(r.t1)+2,n=Math.ceil((b-a)/2)+1,Y=new Float32Array(n);for(let i=0;i<n;i++){let m=0;for(let j=-9;j<=9;j++)m+=this.ground(a+i*2+j*3,0);Y[i]=m/19}for(let p=0;p<2;p++)for(let i=1;i<n-1;i++)Y[i]=(Y[i-1]+2*Y[i]+Y[i+1])/4;r.s0=a;r.s1=b;r.h=s=>{const q=clamp((s-a)/2,0,n-1.001),i=Math.floor(q);return Y[i]+(Y[i+1]-Y[i])*(q-i)+H}}}
+    this.layRoads()}
+  // the lie of the land, smoothed over: what everything high above is measured from
+  layRoads(){const n=Math.ceil(this.N/3)+1,Y=new Float32Array(n);for(let i=0;i<n;i++)Y[i]=this.ground(i*3,0)+this.gapAt(i*3);for(let p=0;p<40;p++){let l=Y[0];for(let i=1;i<n-1;i++){const v=Y[i];Y[i]=(l+2*v+Y[i+1])/4;l=v}}this.lie=Y;
+    for(const r of this.roads){r.s0=this.s(r.t0)-2;r.s1=this.s(r.t1)+2;r.h=s=>this.line(s)+r.H}}
+  line(s){const q=clamp(s/3,0,this.lie.length-1.001),i=Math.floor(q);return this.lie[i]+(this.lie[i+1]-this.lie[i])*(q-i)}
   // the way the paws go: along the ground, and in a leap along an arc that ends exactly on its beat
   flightAt(t){for(const f of this.flights)if(t>=f.t&&t<f.e)return f;return null}
   base(t){const f=this.flightAt(t);if(!f)return this.ground(this.s(t),0);if(f.g0===undefined){f.g0=this.ground(f.s,0);f.g1=f.final?f.g0:this.ground(f.sE,0)}const u=(t-f.t)/(f.e-f.t);return lerp(f.g0,f.g1,u)+4*f.H*u*(1-u)}
