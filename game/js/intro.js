@@ -9,6 +9,7 @@ const io=x=>x*x*(3-2*x),out=(x,n=3)=>1-(1-x)**n,span=(a,b,t)=>clamp((t-a)/(b-a),
 // moments, in seconds from the tap
 export const AT={fill:0,enter:1.55,stop:3.45,close:4.35,wide:6.35,tilt:6.55,crouch:7.55,leap:8.05,land:8.83,grow:9.25,end:10.75};
 export const START=-2.7;    // song time at which the world takes over
+const SMALL=.7;   // the record on the title, beside its size in the run
 const HOME=V(0,5.75,0),FLAT=1.25,STOP=V(.25,0,6.7),PAD=V(.25,FLAT,.9);
 const way=new THREE.CatmullRomCurve3([V(7.0,0,-24),V(6.6,0,-12),V(5.6,0,-2),V(4.2,0,4.2),V(2.4,0,6.5),STOP],false,'centripetal');way.arcLengthDivisions=400;const LEN=way.getLength();
 // ---- poses (degrees; see Rabbit.pose)
@@ -38,12 +39,12 @@ export function script(t,tt,q,end,f0=0,b0=0){ // t: time in the scene; tt: a clo
   const A=AT,S={rec:{c:HOME.clone(),k:1,tilt:0,spin:.9,fill:0,glow:.30,sway:[Math.sin(tt*.55)*.014,Math.sin(tt*.41)*.03,Math.sin(tt*.35)*.01]},lamp:1,wood:1,ring:9,bars:0,shade:1,light:0,cool:0,rab:null,fl:0},R=S.rec;
   R.c.y+=Math.sin(tt*.9)*.10;
   const fill=io(span(0,1.75,t));R.fill=lerp(Math.max(.02,f0),1,fill);R.glow=.30+.70*fill+.10*smooth(5.6,6.6,t);R.spin=lerp(.55+7*b0,8.5,io(span(0,1.6,t)));S.lamp=lerp(1-.35*f0,.50,smooth(.3,2.0,t));S.cool=.10+.95*fill;
-  // the land it carries melts into its light as it lies down
-  R.rel=1-io(span(A.tilt-.25,A.tilt+1.05,t));
+  // on the title it hangs small in the dark; it swells to its full size as the light fills it
+  const k0=lerp(SMALL,1,io(span(.1,1.9,t)));
   // it lies down on the air before the rabbit
   const ti=io(span(A.tilt,A.tilt+1.35,t));R.tilt=ti;R.c.lerp(V(PAD.x-RUNR,FLAT,PAD.z),io(span(A.tilt+.10,A.tilt+1.40,t)));for(let i=0;i<3;i++)R.sway[i]*=1-ti;
   const on=t>=A.land,g=span(A.grow,A.end,t);if(on){const d=t-A.land;R.c.y-=.16*Math.exp(-d*7)*Math.sin(d*17);}
-  R.k=Math.exp(Math.log(64)*Math.pow(g,1.35)*(1-0)+0);const px=PAD.x-RUNR*R.k;if(g>0)R.c.set(px,R.c.y,PAD.z);
+  R.k=k0*Math.exp(Math.log(64)*Math.pow(g,1.35));const px=PAD.x-RUNR*R.k;if(g>0)R.c.set(px,R.c.y,PAD.z);
   S.wood=smooth(A.grow+.75,A.grow+.05,t);S.lamp*=S.wood*lerp(1,.35,smooth(A.land-.2,A.land+.4,t));R.spin=on?lerp(8.5,2.2,smooth(A.land,A.land+.5,t)):lerp(R.spin,2.6,ti);R.glow*=1+.45*Math.exp(-Math.max(0,t-A.land)*3)*(on?1:0);
   // ---- the rabbit
   const B={P:V(0,0,0),yaw:0,ph:0,rate:0,speed:0,air:false,airT:0,vh:0,landT:9,landK:0,poseW:0,pose:null,lope:1};
@@ -65,6 +66,6 @@ export function script(t,tt,q,end,f0=0,b0=0){ // t: time in the scene; tt: a clo
     if(on){const d=t-A.land;c.shake=.05*Math.exp(-d*7)*Math.sin(d*55)}}
   S.cam=c;S.bars=(1-q)*.085*smooth(0,.7,t)*smooth(A.end,A.end-.7,t);return S}
 // before the first tap, and after the last note
-export function still(tt,o){const S=script(-9,tt,0,null),R=S.rec;S.rab=null;R.fill=o.fill||0;R.glow=.34+.10*Math.sin(tt*1.1)+.6*(o.fill||0);R.spin=.55+7*(o.busy||0);S.lamp=1-.35*(o.fill||0);R.rel=o.rel??1;R.relTo=o.to??1;S.sung=o.done?1:0;S.cool=.12+.9*(o.fill||0);
+export function still(tt,o){const S=script(-9,tt,0,null),R=S.rec;S.rab=null;R.fill=o.fill||0;R.glow=.34+.10*Math.sin(tt*1.1)+.6*(o.fill||0);R.spin=.55+7*(o.busy||0);S.lamp=1-.35*(o.fill||0);if(o.done)R.k=1;S.cool=.12+.9*(o.fill||0);
   if(o.done){const B=S.rab={P:V(lerp(-3.4,2.5,o.q),0,lerp(4.6,5.2,o.q)),yaw:lerp(.62,-.42,o.q),ph:0,rate:0,speed:0,air:false,airT:0,vh:0,landT:9,landK:0,lope:1,poseW:1};const w=.5+.5*Math.sin(tt*.33);B.pose=mix(P.gaze,P.up,w*.6);B.pose.yaw=(o.q?6:10)+5*Math.sin(tt*.21);B.pose.y+=.0016*Math.sin(tt*5);B.pose.ch+=.8*Math.sin(tt*5+.5);B.pose.jaw=2.2*Math.max(0,Math.sin(tt*21))*Math.max(0,Math.sin(tt*.9));B.pose.earR+=.16*gs(tt%5.3-2.1,.07);B.pose.earL-=.13*gs(tt%7.9-5.2,.07);S.dim=1;S.light=o.lit||0}
   S.cam=titleShot(tt,o.q,o.done);return S}

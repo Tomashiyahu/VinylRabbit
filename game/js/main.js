@@ -41,7 +41,7 @@ async function ownSong(ab,name,progress){const b=await decode(ab);const x=mono(b
   // the voice comes out of the recording and gets a track of its own; together the two are exactly the song again
   const L=b.getChannelData(0),R=b.numberOfChannels>1?b.getChannelData(1):L,v=await findVoice(L,R,b.sampleRate,{split:true,tick:p=>progress(.35+.65*p)});const lead=sound.ctx.createBuffer(1,L.length,b.sampleRate);lead.copyToChannel(v.lead,0);
   return{...a,voice:v.notes.map(({t,d,p,g,c})=>({t,d,p,g,c})),id:'own:'+name,title:name.replace(/\.[^.]+$/,'').replace(/^[0-9a-f]{8}-/,'').replace(/[_]+/g,' ').slice(0,60),by:'Your song',parts:{bed:b,lead},trim:0,env}}
-function setSong(s){song=s;course=new Course(s,planMoves(s));world.setCourse(course);room.relief(shapeOf(s),course);U.uSr.value=0;
+function setSong(s){song=s;course=new Course(s,planMoves(s));world.setCourse(course);U.uSr.value=0;
   {const m=s.title.match(/^(.+?)\s+[-–—]\s+(.+)$/);room.label(m?m[2]:s.title,s.by!=='Your song'?s.by:m?m[1]:'')}$('#track').textContent=s.title;$('#by').textContent=s.by;best()}
 const bkey=()=>song.id+'@'+LEVELS[level].name;
 function best(){const b=store.get('best2',{})[bkey()];$('#best').textContent=b?`Best on ${LEVELS[level].name}: ${b}%`:''}
@@ -63,7 +63,7 @@ function skip(){if(mode==='cut'&&tr<AT.end-.6){flame.reset();sound.play('dash',.
 function pause(){if(mode!=='run')return;ui('pause');sound.pause();letGo()}
 function resume(){if(mode!=='pause')return;ui('run');sound.resume()}
 function home(){sound.stop();sound.ctx?.resume();sound.wind(0,0);ui('title');cut.t0=shot;cut.fill=cut.busy=0;flame.reset();best()}
-function finish(){room.sungBy(chart.notes,song);cut.to=0;ui('done');resT=run.share;cut.t0=shot;cut.fill=cut.busy=0;sound.crackle(.35);const a=Math.round(run.share*100),B=store.get('best2',{}),old=B[bkey()]||0;if(a>old&&!auto){B[bkey()]=a;store.set('best2',B)}
+function finish(){ui('done');resT=run.share;cut.t0=shot;cut.fill=cut.busy=0;sound.crackle(.35);const a=Math.round(run.share*100),B=store.get('best2',{}),old=B[bkey()]||0;if(a>old&&!auto){B[bkey()]=a;store.set('best2',B)}
   const up=level<2&&a>=88&&!run.lost;$('#acc').textContent=a+'%';$('#d-line').textContent=(a>=99.5?`Every note of ${song.title}.`:a>=88?`You sang ${song.title} almost whole.`:a>=70?'Most of the song was yours.':a>=45?'You have half of it. The rest is still up there.':'Listen for the voice and go where it goes.')+(up?` Now try it at ${LEVELS[level+1].name}.`:'');
   $('#d-more').textContent=`${run.got} of ${chart.notes.length} notes, ${run.best} in a row, ${run.leaps} of ${chart.cues.filter(q=>q.k==='up').length} leaps on time${run.lost?`, the needle was set back ${run.lost===1?'once':run.lost+' times'}`:''}`;sound.stop();sound.wind(0,0)}
 
@@ -100,11 +100,11 @@ const pad={};function pads(){const g=navigator.getGamepads?.()[0];if(!g)return;c
   else{if((A&&!pad.a||S&&!pad.s)&&mode==='cut'&&tr>.4)skip();else if(A&&!pad.a&&mode==='title')play()}if(S&&!pad.s){if(mode==='run')pause();else if(mode==='pause')resume();else if(mode==='title')play()}pad.s=S;pad.a=A;pad.d=D}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});addEventListener('blur',()=>{if(run)letGo()});
 $('#play').onclick=play;$('#pauseb').onclick=pause;$('#resume').onclick=resume;$('#again2').onclick=()=>{sound.stop();sound.ctx?.resume();play()};$('#home').onclick=$('#home2').onclick=home;
-async function take(file){if(!file||mode==='busy')return;const was=mode==='done'?'title':mode==='title'?'title':null;if(!was)return;ui('busy');cut.load=0;cut.own=true;note('Listening to your song');try{const ab=await file.arrayBuffer();const s=await ownSong(ab,file.name,p=>{cut.load=p;note(`Listening to your song, ${Math.round(p*100)}%`)});if(s.dur<25)throw new Error('short');cut.own=false;cut.rel=1;cut.to=0;setSong(s);songs.own=s;$('#back').hidden=false;note('');ui('title');if(sound.ctx.state==='running')play()}catch(e){console.error(e);ui('title');note(e.message==='short'?'That recording is too short to build a run. Pick a song of at least half a minute.':'That file could not be read. Try an MP3 or WAV file.',6000)}}
+async function take(file){if(!file||mode==='busy')return;const was=mode==='done'?'title':mode==='title'?'title':null;if(!was)return;ui('busy');cut.load=0;cut.own=true;note('Listening to your song');try{const ab=await file.arrayBuffer();const s=await ownSong(ab,file.name,p=>{cut.load=p;note(`Listening to your song, ${Math.round(p*100)}%`)});if(s.dur<25)throw new Error('short');cut.own=false;setSong(s);songs.own=s;$('#back').hidden=false;note('');ui('title');if(sound.ctx.state==='running')play()}catch(e){console.error(e);ui('title');note(e.message==='short'?'That recording is too short to build a run. Pick a song of at least half a minute.':'That file could not be read. Try an MP3 or WAV file.',6000)}}
 // a touch on the record itself also puts a song on it
 const pick=()=>{sound.ensure();sound.ctx.resume?.();$('#file').click()},onRec=e=>{const d=tmp.copy(room.rec.position).setFromMatrixPosition(room.rec.matrixWorld).distanceTo(cam.position),r=4.2/(d*Math.tan(cam.fov*Math.PI/360))*H/2;tmp.setFromMatrixPosition(room.rec.matrixWorld).project(cam);return Math.hypot((tmp.x*.5+.5)*W-e.clientX,(.5-tmp.y*.5)*H-e.clientY)<r};
 canvas.addEventListener('click',e=>{if(mode==='title'&&onRec(e))pick()});canvas.addEventListener('pointermove',e=>{canvas.style.cursor=mode==='title'&&e.pointerType==='mouse'&&onRec(e)?'pointer':''});
-setLevel(level);$('#skip').onclick=skip;$('#own').onclick=pick;$('#file').onchange=e=>{take(e.target.files[0]);e.target.value=''};$('#back').onclick=()=>{cut.to=0;setSong(songs.first);$('#back').hidden=true};
+setLevel(level);$('#skip').onclick=skip;$('#own').onclick=pick;$('#file').onchange=e=>{take(e.target.files[0]);e.target.value=''};$('#back').onclick=()=>{setSong(songs.first);$('#back').hidden=true};
 addEventListener('dragover',e=>e.preventDefault());addEventListener('drop',e=>{e.preventDefault();take(e.dataTransfer.files[0])});
 let noteTimer;function note(s,ms){clearTimeout(noteTimer);$('#note').textContent=s;$('#note').classList.toggle('on',!!s);if(ms)noteTimer=setTimeout(()=>note(''),ms)}
 // what to do is said once, just before it is needed, and not again after it has been done
@@ -240,7 +240,7 @@ let cut={n:0},resT=0;
 const coat={n:0,s:0};
 function frameRoom(dt){shot+=dt;if(!MANUAL&&rabbit.fur.visible&&rabbit.root.visible){coat.s+=dt;if(++coat.n>=24){const c=rabbit.fur.geometry.instanceCount;if(coat.s/coat.n>.021&&c>4)rabbit.shells(c>8?8:c>5?5:4);coat.n=coat.s=0}}else coat.n=coat.s=0;T+=dt;const q0=por();let S;
   if(mode==='cut'){const t0=tr;tr+=dt;S=script(tr,shot,q0,cut.end,cut.f0,cut.b0);cues(t0,tr);if(tr>=AT.end){start();return false}}
-  else{const want=mode==='busy'?.10+.45*(cut.load||0):mode==='done'?resT:0;cut.fill=(cut.fill||0)+(want-(cut.fill||0))*(1-Math.exp(-dt*(mode==='done'?1.6:3)));cut.busy=(cut.busy||0)+((mode==='busy'?1:0)-(cut.busy||0))*(1-Math.exp(-dt*2));S=still(shot,{fill:cut.fill,busy:cut.busy,done:mode==='done',q:q0,lit:0,rel:cut.rel=(cut.rel||0)+((mode==='busy'&&cut.own?0:1)-(cut.rel||0))*(1-Math.exp(-dt*(mode==='busy'?3:1.5))),to:clamp((cut.to=(cut.to??0)+dt*.62),0,1.06)})}
+  else{const want=mode==='busy'?.10+.45*(cut.load||0):mode==='done'?resT:0;cut.fill=(cut.fill||0)+(want-(cut.fill||0))*(1-Math.exp(-dt*(mode==='done'?1.6:3)));cut.busy=(cut.busy||0)+((mode==='busy'?1:0)-(cut.busy||0))*(1-Math.exp(-dt*2));S=still(shot,{fill:cut.fill,busy:cut.busy,done:mode==='done',q:q0,lit:0})}
   const b=S.rab,c=S.cam,fu=post.fin.uniforms;U.uTime.value=shot;U.uFlow.value=.45;U.uNight.value=1;U.uBeat.value=0;
   cam.fov=c.f;cam.near=.1;cam.far=600;cam.position.copy(c.p);if(c.shake)cam.position.y+=c.shake*(calm?.3:1);cam.up.copy(c.up||tmp.set(0,1,0));cam.lookAt(c.l);cam.updateProjectionMatrix();cam.updateMatrixWorld();cam.matrixWorldInverse.copy(cam.matrixWorld).invert();
   rabbit.root.visible=!!b;const fl=S.fl>0;
