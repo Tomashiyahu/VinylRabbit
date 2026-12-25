@@ -1,6 +1,7 @@
 // Everything that is pure light: orbs, the stroke the rabbit leaves in the air, the long pipes, sparks and kicked-up cloud.
 import*as THREE from'three';
-import{U,RAIL,PEARL}from'./world.js';
+import{U,PEARL}from'./world.js';
+const TUBE=3,TS=30,TN=12,LN=150;
 import{N3}from'./rabbit.js';
 const MAX=420,TR=72,NS=20;
 export class Fx{
@@ -45,24 +46,27 @@ export class Fx{
           vec3 c=mix(vec3(.012,.08,.62),vec3(.05,.30,1.),body)*body*body*.62+vec3(.55,.83,1.)*(s1*.80+s2*.50+s3*.32)*body*(1.-.55*g)+vec3(1.)*s1*s1*(1.-g)*(1.-g)*.55;
           c=pearl(c)*2.1;float a=vT.z*dis*(1.-g)*smoothstep(1.2,4.5,vD);gl_FragColor=vec4(c*a,min(body*1.4,1.)*a*.62);}`});
       this.trail=new THREE.Mesh(g,m);this.trail.frustumCulled=false;this.trail.renderOrder=10;this.g.add(this.trail)}
-    this.pipes=[];
-    // clear walls that catch the light only where they turn away, silk of light flowing back along them, a hoop on every beat
-    this.pm=()=>new THREE.ShaderMaterial({uniforms:{...U,uS0:{value:0},uS1:{value:1},uIn:{value:0},uOp:{value:0},uRad:{value:1.15},uSh:{value:new THREE.Vector4()}},transparent:true,depthWrite:false,side:THREE.DoubleSide,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor,
-      vertexShader:RAIL+/*glsl*/`attribute vec4 aC;varying vec4 vC;varying vec3 vP,vN;varying float vD;uniform float uS0,uS1,uRad;uniform vec4 uSh;void main(){float s=position.x,an=position.y;float m=exp(-(s-uS0)/2.4)*.45-exp(-(uS1-s)/3.)*.8;float R=uRad*(1.+m)*(1.+.05*sin(an*3.+s*.34-uTime*5.));vec2 o=vec2(cos(an),sin(an));vec4 q=normalize(fx(tQuat,s+uSh.x));vP=place(s+uSh.x,aC.x+o.x*R,aC.y+uSh.y+o.y*R);vN=qr(q,vec3(o,0.));vC=vec4(an,s,aC.z,aC.w);vec4 c=viewMatrix*vec4(vP,1.);vD=-c.z;gl_Position=projectionMatrix*c;}`,
-      fragmentShader:PEARL+N3+/*glsl*/`varying vec4 vC;varying vec3 vP,vN;varying float vD;uniform float uTime,uBeat,uS0,uS1,uIn,uOp,uNight;uniform vec4 uSh;uniform vec3 uRab,uSunC;void main(){vec3 V=normalize(cameraPosition-vP);float nv=abs(dot(normalize(vN),V)),fr=pow(1.-nv,2.2);vec2 o=vec2(cos(vC.x),sin(vC.x));float s=vC.y;
-        float w=n3(vec3(o*1.7,s*.045+uTime*.9)),w2=n3(vec3(o*3.6+w,s*.11+uTime*2.2));float silk=pow(1.-abs(w),7.)+.6*pow(1.-abs(w2),10.);
-        float bt=abs(fract(vC.z+.5)-.5);float b4=abs(fract(vC.z*4.+.5)-.5)*.25;float hoop=max(exp(-pow(bt*vC.w/.34,2.)),exp(-pow(b4*vC.w/.16,2.))*.30),glow=exp(-bt*vC.w/2.2);
-        float far=exp(-vD*.017);
-        vec3 c=vec3(.012,.085,.52)*(.10+.42*fr)+vec3(.12,.44,1.)*silk*(.07+.36*fr)*(.18+.82*far)+vec3(.45,.78,1.)*pow(fr,4.)*.30*(.12+.88*far)+(vec3(.80,.94,1.)*hoop*(.65+.5*uBeat)+vec3(.05,.28,1.)*glow*.30)*(.55+.45*fr)*(.25+.75*far);
-        vec3 L=uRab-vP;c+=vec3(.12,.46,1.)*(.30+1.3*silk)*uIn*.75/(1.+dot(L,L)*.10);
-        float e=smoothstep(0.,1.5,s-uS0)*smoothstep(0.,1.5,uS1-s)*smoothstep(uSh.z-1.5,uSh.z+1.2,s);c+=vec3(.62,.86,1.)*(exp(-abs(s-uS0-1.5)*1.4)+exp(-abs(uS1-1.5-s)*1.4))*mix(.75,.42,uIn);
-        float nr=smoothstep(1.2,8.,vD),fa=exp(-max(vD-60.,0.)*.0045);float a=e*mix(.30,1.,nr)*fa*uOp;float dy=1.-uNight;   /* by day light has to be deeper than the sky to be seen: the walls take on a clear blue */
-        c=pearl(c)*1.3;float ob=(.17+.66*fr+.30*silk*(.3+.7*far))*mix(1.,.62,uIn);c=mix(c,c*.8+vec3(.62,.61,.58)*ob,dy);gl_FragColor=vec4(c*a*mix(1.,.72,uIn),a*mix((.04+.30*fr)*mix(1.,.55,uIn),min(ob*.95,.85),dy));}`});
+    { // the line under the hand: as thin as a string, and it sounds like one: the voice makes it swing
+      const g=new THREE.BufferGeometry();this.lp=new THREE.BufferAttribute(new Float32Array(LN*2*3),3);this.lq=new THREE.BufferAttribute(new Float32Array(LN*2*4),4);this.lp.setUsage(THREE.DynamicDrawUsage);this.lq.setUsage(THREE.DynamicDrawUsage);g.setAttribute('position',this.lp);g.setAttribute('aT',this.lq);const I=[];for(let i=0;i<LN-1;i++){const a=i*2;I.push(a,a+1,a+2,a+1,a+3,a+2)}g.setIndex(I);this.uV={value:0};
+      const m=new THREE.ShaderMaterial({uniforms:{...U,uV:this.uV},transparent:true,depthWrite:false,depthTest:false,side:THREE.DoubleSide,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor,vertexShader:`attribute vec4 aT;varying vec4 vT;void main(){vT=aT;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}`,
+        // x across, y metres along, z strength, w 0 = still under the hand … 1 = a way that is certain
+        fragmentShader:N3+/*glsl*/`varying vec4 vT;uniform float uTime,uV,uBeat;void main(){float x=vT.x,y=vT.y,k=vT.w;float w=n3(vec3(x*1.3,y*.5-uTime*2.6,uTime*.8)),sw=sin(y*1.5-uTime*21.)*(.05+.34*uV)+w*.10;float d=abs(x-sw),e=smoothstep(1.,.55,abs(x));
+          float core=smoothstep(.115+.05*k,.02,d),halo=exp(-d*d*16.),fine=exp(-pow((x+sw*1.4+w*.25)*13.,2.))*.5;float run_=pow(.5+.5*sin(y*.8-uTime*9.),6.);
+          vec3 c=vec3(1.02,1.20,1.20)*core*(.95+.7*run_*k+.35*uBeat)+vec3(.30,1.0,1.10)*halo*(.38+.42*k)+vec3(.6,1.1,1.12)*fine*k;float a=vT.z*e;gl_FragColor=vec4(c*a,(core*.85+halo*.22)*a);}`});
+      this.line=new THREE.Mesh(g,m);this.line.frustumCulled=false;this.line.renderOrder=13;this.g.add(this.line);
+      // a figure that was drawn in one stroke goes up into the sky as a sign
+      const g2=new THREE.BufferGeometry();this.sp_=new THREE.BufferAttribute(new Float32Array(LN*2*3),3);this.sq=new THREE.BufferAttribute(new Float32Array(LN*2*4),4);g2.setAttribute('position',this.sp_);g2.setAttribute('aT',this.sq);g2.setIndex(I);this.sign=new THREE.Mesh(g2,m);this.sign.frustumCulled=false;this.sign.renderOrder=7;this.sign.visible=false;this.g.add(this.sign)}
+    { // long notes: tubes of clear light, bent through the figure they belong to
+      const W=TN+1,V=TUBE*TS*W,g=new THREE.BufferGeometry();const mk=(k)=>{const a=new THREE.BufferAttribute(new Float32Array(V*k),k);a.setUsage(THREE.DynamicDrawUsage);return a};g.setAttribute('position',this.bp=mk(3));g.setAttribute('aN',this.bn=mk(3));g.setAttribute('aC',this.bc=mk(4));const I=[];for(let q=0;q<TUBE;q++)for(let i=0;i<TS-1;i++)for(let j=0;j<TN;j++){const a=(q*TS+i)*W+j,b=a+W;I.push(a,b,a+1,b,b+1,a+1)}g.setIndex(I);
+      const m=new THREE.ShaderMaterial({uniforms:U,transparent:true,depthWrite:false,side:THREE.DoubleSide,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor,vertexShader:`attribute vec3 aN;attribute vec4 aC;varying vec4 vC;varying vec3 vP,vN;void main(){vP=position;vN=aN;vC=aC;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}`,
+        // aC: angle, beats, strength, how much it is held
+        fragmentShader:N3+/*glsl*/`varying vec4 vC;varying vec3 vP,vN;uniform float uTime,uBeat;void main(){vec3 V=normalize(cameraPosition-vP);float nv=abs(dot(normalize(vN),V)),fr=pow(1.-nv,2.);vec2 o=vec2(cos(vC.x),sin(vC.x));float s=vC.y*7.;float w=n3(vec3(o*1.6,s*.30+uTime*1.1)),w2=n3(vec3(o*3.2+w,s*.7+uTime*2.6));float silk=pow(1.-abs(w),7.)+.6*pow(1.-abs(w2),10.);
+          float b=abs(fract(vC.y+.5)-.5),q=abs(fract(vC.y*4.+.5)-.5)*.25,hoop=exp(-pow(b/.028,2.))+.08*exp(-pow(q/.012,2.));float h=vC.w;
+          vec3 c=vec3(.10,.52,.60)*(.10+.42*fr)+vec3(.55,1.08,1.12)*silk*(.10+.40*fr)*(1.+1.6*h)+vec3(1.02,1.2,1.2)*(pow(fr,3.)*.9+hoop*(.55+.5*uBeat));float a=vC.z;gl_FragColor=vec4(c*a,clamp(.12+.55*fr+.25*silk+.4*hoop,0.,.9)*a);}`});
+      this.tube=new THREE.Mesh(g,m);this.tube.frustumCulled=false;this.tube.renderOrder=9;this.g.add(this.tube)}
     this.sparks=[];this.bursts=[];this.dusts=[];this.leaves=[]}
-  // the pipes of a course: each a real tube along the rail, its rows spaced in song time
-  setPipes(P,course,base,song){for(const p of this.pipes){this.g.remove(p.m);p.m.geometry.dispose();p.m.material.dispose()}this.pipes=P.map(p=>{const n=Math.ceil((p.t1-p.t0)*46),W=NS+1,A=new Float32Array((n+1)*W*3),C=new Float32Array((n+1)*W*4),I=[];let k=0;for(let i=0;i<=n;i++){const t=lerp(p.t0,p.t1,i/n),s=course.s(t),o=p.off(t),h=base(t)+o[1],b=(t-song.t0)/song.beat;const mb=course.v(t)*song.beat;for(let j=0;j<W;j++,k++){A.set([s,j/NS*Math.PI*2,0],k*3);C.set([o[0],h,b,mb],k*4)}}
-      for(let i=0;i<n;i++)for(let j=0;j<NS;j++){const a=i*W+j,b=a+W;I.push(a,b,a+1,b,b+1,a+1)}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(A,3));g.setAttribute('aC',new THREE.BufferAttribute(C,4));g.setIndex(I);const mt=this.pm();mt.uniforms.uS0.value=course.s(p.t0);mt.uniforms.uS1.value=course.s(p.t1);const m=new THREE.Mesh(g,mt);m.frustumCulled=false;m.renderOrder=9;m.visible=false;this.g.add(m);return{p,m,u:mt.uniforms}})}
-  showPipes(t,inside,dt,sh){for(const q of this.pipes){const w=q.p.t0-t,on=w<3.4&&t<q.p.t1+.3&&Math.abs((q.p.k||0)-sh[3])<2;q.m.visible=on;if(!on)continue;q.u.uSh.value.set(sh[0],sh[1],sh[2],0);const my=(q.p.k||0)===(q.p.all?sh[3]:0)||!q.p.all,i=my&&inside===q.p.n&&inside.on?1:0,lost=w<-.1&&!i;q.u.uIn.value+=(i-q.u.uIn.value)*Math.min(1,dt*10);const to=smooth(3.4,2.7,w)*smooth(.3,.05,t-q.p.t1)*(lost?.35:1)*(my?1:.35);q.u.uOp.value+=(to-q.u.uOp.value)*Math.min(1,dt*12)}}
+  // P: up to three streams, each a list of rings {p:Vector3, r:radius, b:beats, a:strength, h:held}
+  setTubes(P){const A=this.bp.array,N=this.bn.array,C=this.bc.array,W=TN+1,d=new THREE.Vector3(),u=new THREE.Vector3(),v=new THREE.Vector3(),e=new THREE.Vector3(0,1,0);this.tube.visible=P.length>0;this.tube.geometry.setDrawRange(0,Math.min(TUBE,P.length)*(TS-1)*TN*6);P.slice(0,TUBE).forEach((L,q)=>{for(let i=0;i<TS;i++){const o=L[i],a=L[Math.max(0,i-1)].p,b=L[Math.min(TS-1,i+1)].p;d.subVectors(b,a);if(d.lengthSq()<1e-6)d.set(0,0,-1);d.normalize();u.crossVectors(d,e);if(u.lengthSq()<.02)u.set(1,0,0);u.normalize();v.crossVectors(u,d);for(let j=0;j<W;j++){const an=j/TN*Math.PI*2,c=Math.cos(an),s=Math.sin(an),k=((q*TS+i)*W+j),x=u.x*c+v.x*s,y=u.y*c+v.y*s,z=u.z*c+v.z*s;A[k*3]=o.p.x+x*o.r;A[k*3+1]=o.p.y+y*o.r;A[k*3+2]=o.p.z+z*o.r;N[k*3]=x;N[k*3+1]=y;N[k*3+2]=z;C[k*4]=an;C[k*4+1]=o.b;C[k*4+2]=o.a;C[k*4+3]=o.h}}});this.bp.needsUpdate=this.bn.needsUpdate=this.bc.needsUpdate=true}
   begin(){this.n=0}
   dot(p,size,alpha,kind,z=0,w=0){if(this.n>=MAX||alpha<=.003)return;const i=this.n++*4;this.aP.array.set([p.x,p.y,p.z,size],i);this.aQ.array.set([alpha,kind,z,w],i)}
   burst(p,size=1){this.bursts.push({p:p.clone(),t:0,size})}
@@ -76,6 +80,10 @@ export class Fx{
     this.leaves=this.leaves.filter(s=>(s.t+=dt)<s.life);for(const s of this.leaves){s.v.multiplyScalar(Math.exp(-dt*2.2));s.v.y-=dt*4;s.p.addScaledVector(s.v,dt).addScaledVector(flowVec,dt*.22);s.a+=s.w*dt;const k=s.t/s.life;this.dot(s.p,s.size,Math.min(1,(1-k)*2.5),8,s.z,s.a)}
     this.bursts=this.bursts.filter(s=>(s.t+=dt)<.42);for(const s of this.bursts){const k=1-(1-s.t/.42)**2;s.p.addScaledVector(flowVec,dt*.06);this.dot(s.p,s.size*(2.2+3.4*k),1,4,k)}
     this.aP.needsUpdate=this.aQ.needsUpdate=true;this.dots.geometry.instanceCount=this.n}
+  // pts: [{p, a, k, w}] from the rabbit to the tip of the hand
+  ribbon(mesh,PA,QA,pts,cam){const n=Math.min(LN,pts.length);mesh.visible=n>1;if(n<2)return;const P=PA.array,Q=QA.array,d=new THREE.Vector3(),v=new THREE.Vector3(),old=new THREE.Vector3();let l=0;for(let i=0;i<n;i++){const q=pts[i],r=pts[Math.min(i+1,n-1)],o=pts[Math.max(0,i-1)];if(i)l+=q.p.distanceTo(o.p);d.copy(r.p).sub(o.p);v.copy(q.p).sub(cam.position);const D=v.length();d.cross(v);if(d.lengthSq()<1e-8)d.copy(old);else d.normalize();if(i&&d.dot(old)<-.2)d.negate();old.copy(d);const w=q.w*D;for(const s of[0,1]){const k=(i*2+s)*3,j=(i*2+s)*4,e=s?1:-1;P[k]=q.p.x+d.x*w*e;P[k+1]=q.p.y+d.y*w*e;P[k+2]=q.p.z+d.z*w*e;Q[j]=e;Q[j+1]=l+(q.l||0);Q[j+2]=q.a;Q[j+3]=q.k}}PA.needsUpdate=QA.needsUpdate=true;mesh.geometry.setDrawRange(0,(n-1)*6)}
+  setLine(pts,cam,v){this.uV.value=v;this.ribbon(this.line,this.lp,this.lq,pts,cam)}
+  setSign(pts,cam){this.ribbon(this.sign,this.sp_,this.sq,pts,cam)}
   // pts: [{p:Vector3, a:strength, w:half width, l:metres along, g:age 0..1}] newest first
   setTrail(pts,cam){const n=Math.min(TR,pts.length);this.trail.visible=n>3;if(n<4)return;const P=this.tp.array,Q=this.tq.array,d=new THREE.Vector3(),v=new THREE.Vector3(),old=new THREE.Vector3();for(let i=0;i<TR;i++){const q=pts[Math.min(i,n-1)],r=pts[Math.min(i+1,n-1)],o=pts[Math.max(0,Math.min(i,n-1)-1)];d.copy(r.p).sub(o.p);v.copy(q.p).sub(cam.position);d.cross(v);if(d.lengthSq()<1e-8)d.copy(old);else d.normalize();if(i&&d.dot(old)<0&&d.dot(old)>-.5)d.negate();old.copy(d);const w=q.w;for(const s of[0,1]){const k=(i*2+s)*3,j=(i*2+s)*4,e=s?1:-1;P[k]=q.p.x+d.x*w*e;P[k+1]=q.p.y+d.y*w*e;P[k+2]=q.p.z+d.z*w*e;Q[j]=e;Q[j+1]=q.l;Q[j+2]=i>=n-1?0:q.a;Q[j+3]=q.g}}this.tp.needsUpdate=this.tq.needsUpdate=true}
 }
