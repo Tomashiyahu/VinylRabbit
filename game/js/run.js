@@ -38,7 +38,7 @@ export class Run{
       if(++seen>1)break}}
   // ---- what it does to the light
   good(n,l){this.streak+=n;this.best=Math.max(this.best,this.streak);const m=1+STEPS.filter(s=>this.streak>=s).length;if(m>this.mult)this.emit('mult',{m});this.mult=m;this.life=Math.min(1,this.life+l);this.row=0;this.sing=1;this.hitT=0}
-  bad(l){if(this.mult>1||this.streak>5)this.emit('break',{n:this.streak});this.streak=0;this.mult=1;this.life-=l;this.pace=Math.max(0,this.pace-.028);
+  bad(l){if(this.mult>1||this.streak>5)this.emit('break',{n:this.streak});this.streak=0;this.mult=1;this.life-=l;this.pace=Math.max(0,this.pace-this.up1*2);
     // the song itself is only touched when the thread is really lost: three in a row
     if(++this.row>=3)this.sing=Math.max(.12,.72-.2*(this.row-3));this.dim=Math.min(1,this.dim+.3);this.rush*=.35;if(this.lv===0)this.life=Math.max(.18,this.life);else if(this.life<=0&&!this.dead){this.life=0;this.dead=true;this.emit('dead')}}
   take(n,t,late){n.st=1;n.cT=t;this.got++;this.seen++;this.w0+=n.w;this.w1+=n.L?1:n.w;const cl=!late;if(!n.q||n.L)this.gain=0;this.score((cl?10:6)*this.mult*(1+this.tier));this.pace=Math.min(1,this.pace+this.up1*(cl?1:.6));this.ready=true;this.good(1,.022);this.last=n;this.rush=Math.min(1,this.rush+(late?.05:.10));this.alive=true;
