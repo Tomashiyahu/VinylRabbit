@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"><title>Vinyl Rabbit: דקה של אור</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}html,body{margin:0;height:100%;overflow:hidden;background:#241d3a;color:#fff;font:400 18px/1.55 system-ui,-apple-system,"Segoe UI","Noto Sans Hebrew",Arial,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;overscroll-behavior:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+.card{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:flex-end;gap:14px;padding:28px max(28px,env(safe-area-inset-right)) calc(34px + env(safe-area-inset-bottom)) max(28px,env(safe-area-inset-left));background:linear-gradient(rgba(16,12,34,0) 15%,rgba(16,12,34,.82));transition:opacity .5s,visibility .5s;opacity:0;visibility:hidden}.card.on{opacity:1;visibility:visible}.card>*{max-width:520px}
+h1{margin:0;font-weight:600;font-size:clamp(36px,9vw,58px);line-height:1.1}p{margin:0;text-wrap:pretty}
+button{font-family:inherit}.go{align-self:flex-start;border:0;border-radius:30px;min-height:56px;padding:0 38px;margin-top:4px;background:#fff;color:#1b1636;font-weight:600;font-size:19px;cursor:pointer}.go[disabled]{opacity:.6}
+#snd{position:fixed;top:calc(12px + env(safe-area-inset-top));left:calc(12px + env(safe-area-inset-left));height:48px;padding:0 14px;border:0;background:none;color:#fff;font-size:16px;opacity:0;pointer-events:none;transition:opacity .5s;cursor:pointer;text-shadow:0 1px 6px rgba(16,12,34,.7)}.run #snd{opacity:.8;pointer-events:auto}button:focus-visible{outline:3px solid #8ff0ff;outline-offset:3px}
+#hint{position:fixed;left:0;top:0;font-weight:600;font-size:22px;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .18s;text-shadow:0 0 14px rgba(16,12,34,.95),0 1px 5px rgba(16,12,34,.9)}
+@media (max-height:480px){h1{font-size:32px}.card{gap:8px;padding-bottom:16px}}
+</style></head><body><canvas id="c" aria-label="משחק: ארנב של אור דוהר עם השיר"></canvas>
+<button id="snd">עצירה</button><div id="hint" role="status"></div>
+<section id="t" class="card on"><h1>דקה של אור</h1><p id="how"></p><button class="go" id="go" disabled>טוען…</button></section>
+<section id="stop" class="card"><h1>עצירה</h1><button class="go" id="res">להמשיך</button></section>
+<section id="e" class="card"><h1 id="eh"></h1><p id="ep"></p><button class="go" id="again">שוב</button></section>
+<script type="importmap">{"imports":{"three":"./lib/three.module.min.js"}}</script><script type="module" src="./main.js"></script></body></html>
