@@ -272,7 +272,7 @@ export class World{
     // the measure of the song stands beside the way: a small cloud on either side for every beat, a pair of trees where a bar begins
     {const B=c.song.beat;for(let q=0;c.song.t0+q*B<c.end0-.2;q+=.5){const t=c.song.t0+q*B,s=c.s(t),one=q%4===0,f=c.flightAt(t);c.get4(c.shape,s,a);const W=a[1],up=c.standAt(s)>.12;for(const sd of[-1,1]){const z=(one?7.6:q%1?3.6:5.4)+r()*1.6;if(f&&q%1)continue;
         if(f&&inGap(s))P.push({s,a:[s,sd*(12+r()*4),c.base(t)+c.gapAt(s)-1.5-r()*3,z*.72],b:[pf(),r(),.25,0]});
-        else if(!inGap(s)&&!up){P.push({s,a:[s,sd*(a[2]<.75?11.5+z*.3:W*.90+.6+z*.42+r()*1.2),z*.52,z],b:[pf(),r(),.1,0]});if(!(q%1)&&a[2]>.75){const y=7+r()*8;P.push({s:s+3,a:[s+3,sd*(W*1.05+13+r()*30),y*.50,y],b:[pf(),r(),.2,0]})}}
+        else if(!inGap(s)&&!up){if(q%2<1)P.push({s,a:[s,sd*(a[2]<.75?11.5+z*.3:W*.90+.6+z*.42+r()*1.2),z*.52,z],b:[pf(),r(),.1,0]});if(q%4===0&&a[2]>.75){const y=7+r()*8;P.push({s:s+3,a:[s+3,sd*(W*1.05+13+r()*30),y*.50,y],b:[pf(),r(),.2,0]})}}
         if(one&&!inGap(s,14)&&!up)tree(s+1.5,sd*(W*1.03+z*.6+3.4),10+r()*4)}}}
     for(let s=20;s<c.N-60;s+=4.2){const b=c.get4(c.bio,s,bi),dens=(c.get4(c.bi2,s,b2),.10+.55*b[0]+.46*b[1]+.30*b2[0]+.40*b2[1]+.44*b2[2]),W=c.get4(c.shape,s,a)[1];const st=street.some(q=>s>q[0]&&s<q[1]);
       if(st&&b[0]+b[1]+b2[1]+b2[2]>.4){for(const sd of[-1,1])if(r()<.80)tree(s+r()*3,sd*(W*(1.02+r()*.22)),11+r()*5)}
