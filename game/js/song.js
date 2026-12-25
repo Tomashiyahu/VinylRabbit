@@ -84,17 +84,18 @@ export function tuneOf(song){
 // ---- the chart. Every light is a syllable of the song. The lights of a phrase make a chain that leaves the ground: low notes to the left, high notes to the right and higher up.
 // A long note is a stream to hold on to. Some chains climb, and at their top a second path hangs in the air.
 // level: 0 = 33 (the main notes), 1 = 45, 2 = 78 turns a minute (every syllable). reach = how early a light can be asked for, cone = how straight the swipe has to be (cosine)
-export const LEVELS=[{name:'33',gap:.46,long:.85,v:12,R:2.4,win:.22,late:.20,reach:1.0,far:19,cone:.50,stun:.12,miss:.026,hi:9},{name:'45',gap:.29,long:.64,v:17,R:2.0,win:.16,late:.15,reach:.78,far:18,cone:.62,stun:.22,miss:.050,hi:13},{name:'78',gap:.165,long:.52,v:26,R:1.7,win:.12,late:.11,reach:.60,far:17,cone:.74,stun:.26,miss:.060,hi:15}];
+export const LEVELS=[{name:'33',gap:.46,long:.85,v:12,R:2.4,win:.22,late:.20,reach:1.0,far:19,cone:.50,stun:.12,miss:.026,hi:9},{name:'45',gap:.29,long:.54,v:17,R:2.0,win:.16,late:.15,reach:.78,far:18,cone:.62,stun:.22,miss:.050,hi:13},{name:'78',gap:.165,long:.52,v:26,R:1.7,win:.12,late:.11,reach:.60,far:17,cone:.74,stun:.26,miss:.060,hi:15}];
 export function makeChart(song,course,o={}){
-  const X=o.X??9,lvl=o.level??1,LV=LEVELS[lvl],B=song.beat,bar=4*B,sh=shapeOf(song),V=tuneOf(song),fl=course.flights,E0=song.t0-.02,E1=course.end0-.35,roads=course.roads,AS=course.ascents;
+  const X=o.X??9,lvl=o.level??1,LV=LEVELS[lvl],B=song.beat,bar=4*B,r=rng(77),sh=shapeOf(song),V=tuneOf(song),fl=course.flights,E0=song.t0-.02,E1=course.end0-.35,roads=course.roads,AS=course.ascents;
   const wall=t=>course.walls.find(w=>t>w.t-.2&&t<w.e+.1),asc=t=>AS.find(A=>t>=A.t0-.02&&t<A.te-.02),stepOf=t=>{const A=asc(t);return A?Math.floor((t-A.t0+.02)/A.U):-1},climb=t=>{const A=asc(t),q=stepOf(t);return A&&q%2===0&&q<2*A.top?A:null},above=t=>climb(t)?null:asc(t);
   // where a light hangs for somebody who has got as far as storey k. Metres above the lie of the land
-  const at=(A,k,t,j)=>{const u=(t-A.t0)/A.U,q=Math.floor(u+1e-3),v=clamp(u-q,0,1),z=(j%2)*2-1,r=A.roads[k];if(q%2===0&&q<2*A.top&&k<=q/2&&k<A.top&&A.roads[k+1].tb>A.t0+(q+1.5)*A.U){const up=A.roads[k+1],y0=k?r.H:0,x0=k?r.x*.7:0;return{x:lerp(x0,up.x*.8,smooth(.1,1,v))+z*lerp(6.2,2.6,v),y:lerp(y0+3,up.H+3.2,Math.pow(v/.97,.92)),up}}
-    if(!k)return null;if(t<r.tb-.03)return{x:r.x+z*(r.w-1.6)*(j%4<2?1:.55),y:r.H+.12,on:1};const w=Math.max(0,(t-r.tb)/A.U);if(w<1)return{x:lerp(r.x*.8,0,w)+z*lerp(3,8,w),y:Math.max(1,lerp(r.H-2,1,Math.pow(w,1.25))),dive:1};return null};
+  const at=(A,k,t,j)=>{const u=(t-A.t0)/A.U,q=Math.floor(u+1e-3),v=clamp(u-q,0,1),z=(j%2)*2-1,r=A.roads[k];if(q%2===0&&q<2*A.top&&k<=q/2&&k<A.top&&A.roads[k+1].tb>A.t0+(q+1.5)*A.U){const up=A.roads[k+1],y0=k?r.H:0,x0=k?r.x*.7:0;// the way goes round the land it leads to: up beside its edge, and over it from above
+        const e=Math.sign(x0-up.x)||-A.side,out=up.x+e*(up.w+5),v1=Math.min(1,v/.80),late=q/2>k;return{x:(v<.78||late&&v<.8?lerp(x0,out,smooth(0,.45,v))+e*(z+1)*lerp(3.6,1.6,v):lerp(out,up.x+e*1.5,smooth(.74,.98,v))),y:lerp(y0+3,up.H+4.4,Math.pow(v1,.95))-(v>.8?1.4*smooth(.85,1,v):0),up}}
+    if(!k)return null;if(t<r.tb-.03)return{x:r.x+z*(r.w-1.6)*(j%4<2?1:.55),y:r.H+.12,on:1,w:1.6};const w=Math.max(0,(t-r.tb)/A.U);if(w<1)return{x:lerp(r.x*.8,0,w)+z*lerp(3,8,w),y:Math.max(1,lerp(r.H-2,1,Math.pow(w,1.25))),dive:1};return null};
   // which syllables: the strong ones first, never closer together than this level allows
   const C=[];for(const n of V){if(n.t<E0||n.t>E1)continue;const p=(n.t-song.t0)/B,on=Math.abs(p-Math.round(p))<.06,h2=Math.abs(p*2-Math.round(p*2))<.12,dn=Math.abs(p/4-Math.round(p/4))<.02;C.push({n,w:n.g*.55+Math.min(1,n.d/B)*.55+(dn?.5:on?.34:h2?.14:0)})}
   const P=[];const free=(t,g)=>{for(const c of P)if(Math.abs(c.n.t-t)<g||c.L&&t>c.n.t&&t<c.n.t+c.L+g*.8)return false;return true};
-  for(const c of [...C].sort((a,b)=>b.w-a.w)){if(!free(c.n.t,LV.gap))continue;let L=0;if(c.n.d>=LV.long&&!asc(c.n.t)){L=c.n.d-.10;for(const q of P)if(q.n.t>c.n.t&&q.n.t<c.n.t+L+LV.gap*.8)L=q.n.t-c.n.t-LV.gap*.8;for(const A of AS)for(const q of[A.t0])if(q>c.n.t&&q<c.n.t+L+.1)L=q-c.n.t-.12;L=Math.min(L,bar*1.5);if(L<LV.long*.62)L=0}P.push({n:c.n,L})}
+  for(const c of [...C].sort((a,b)=>b.w-a.w)){if(!free(c.n.t,LV.gap))continue;let L=0;const sq=stepOf(c.n.t);if(c.n.d>=LV.long&&(sq<0||sq%2===1&&sq<2*asc(c.n.t).top)){L=c.n.d-.10;for(const q of P)if(q.n.t>c.n.t&&q.n.t<c.n.t+L+LV.gap*.8)L=q.n.t-c.n.t-LV.gap*.8;for(const A of AS)for(let i=0,q=A.t0;i<2*A.top+3;i++,q=A.t0+i*A.U)if(q>c.n.t&&q<c.n.t+L+.1)L=q-c.n.t-.12;L=Math.min(L,bar*1.5);if(L<LV.long*.62)L=0}P.push({n:c.n,L})}
   const lay=(t,u)=>P.push({n:{t,d:B*.5,p:72,g:.5,u},L:0,beat:1});
   // the way up and the way down are always there: where the voice leaves room, the beat itself is laid out
   {let st=B/2;while(st<LV.gap*.98)st*=2;for(const A of AS)for(let q=0;q<2*A.top+2;q++){if(q%2&&q<2*A.top)continue;for(let t=A.t0+q*A.U;t<A.t0+(q+1)*A.U-.05;t+=st)if(free(t,LV.gap*.9))lay(t,.2)}}
@@ -119,9 +120,12 @@ export function makeChart(song,course,o={}){
       const sw=(k.x>0?-1:1)*Math.min(8,2+3.2*c.L),up=ch.hi||j>0?Math.min(7,2+2.4*c.L):3.2,c0=cv[0],at=q=>{const u=clamp((q-t)/c.L,0,1),z=u*N,i=Math.min(N-1,Math.floor(z));return[u,cv[i]+(cv[i+1]-cv[i])*(z-i)-c0]};
       k.off=q=>{const[u,v]=at(q);return clamp(k.x+v*smooth(0,.15,u)*.7+sw*Math.sin(Math.PI*Math.min(1,c.L/bar*1.2)*u)*smooth(0,.3,u),-X*1.08,X*1.08)};k.offY=q=>{const[u,v]=at(q);return Math.max(.5,k.y+v*.45*smooth(0,.15,u)+up*Math.sin(Math.PI*.62*u))};px=k.off(t+c.L);py=k.offY(t+c.L)}else{px=k.x;py=k.y}
     pt=t+c.L;pp=n.p;pu=n.u;notes.push(k)}));
+  // diamonds: small lines of them drawn on every surface there is to run on, the way the paws would like to go
+  const gems=[];{const row=(a,b,rd)=>{let t=a;while(t<b-.5){const n=6+Math.floor(r()*8),k=Math.floor(r()*4),W=rd?rd.w-1.2:X*.95,x0=(r()*2-1)*W*.7,A=W*(.35+.5*r())*(r()<.5?-1:1),st=.085+.02*r();for(let i=0;i<n;i++){const u=i/(n-1),q=t+i*st;if(q>b)break;let x=k===0?x0:k===1?x0+A*Math.sin(u*Math.PI):k===2?x0+(A-x0)*u:A*Math.sin(u*Math.PI*2);x=clamp(x,-W,W);const s=course.s(q);if(!rd&&(course.gapAt(s)>.5||course.flightAt(q)))continue;gems.push({t:q,x:rd?rd.x+x:x,r:rd||null,h:rd?0:course.ground(s,x),st:0,i:gems.length})}t+=n*st+.35+.9*r()}};
+    row(song.t0+.8,E1,null);for(const q of roads)row(q.ta+.5,q.tb-.3,q);gems.sort((a,b)=>a.t-b.t)}
   // where a lost run begins again: the start of each phrase, on the ground
   const checks=[];for(let b=0;b<song.bars;b+=2){const t=song.t0+b*bar-.9*B;if(!fl.some(f=>f.t<t+.5&&f.e>t-.1)&&!wall(t)&&!asc(t))checks.push(t)}
-  return{notes,chains:chains.length,roads,ascents:AS,checks,level:lvl,LV,X,total:notes.reduce((a,n)=>a+n.w,0)}}
+  return{notes,gems,chains:chains.length,roads,ascents:AS,checks,level:lvl,LV,X,total:notes.reduce((a,n)=>a+n.w,0)}}
 
 // the latest event before t in a sorted list of [time, strength]
 export const since=(A,t)=>{let a=0,b=A.length;while(a<b){const m=(a+b)>>1;if(A[m][0]<=t)a=m+1;else b=m}return a-1};

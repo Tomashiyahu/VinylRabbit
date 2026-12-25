@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Vinyl Rabbit</title>
-<meta name="claude:search" content="Vinyl Rabbit, a fast, cinematic music run in the browser. In a dark wooden room a record floats; light fills its grooves, a white rabbit leaps onto it and turns into light, and the record grows into the world of the run. The rabbit races over grass mountains high above a sea of cloud, through green meadows, cherry blossom and golden autumn that change with the song. Every syllable of the song is a light hanging in the world. Swipe toward the next one and the rabbit turns to liquid light and pours itself into it; keep the chain and it runs ahead of the camera, and is thrown from storey to storey of floating land, up to 88 metres above the way. Long streams of light to hold on to. Comes with an original drum and bass track, First Light, and turns your own MP3 or WAV into a run. Touch, mouse, keyboard and gamepad.">
+<meta name="claude:search" content="Vinyl Rabbit, a fast, cinematic music run in the browser. In a dark wooden room a record floats; light fills its grooves, a white rabbit leaps onto it and turns into light, and the record grows into the world of the run. The rabbit races over grass mountains high above a sea of cloud, through green meadows, cherry blossom and golden autumn that change with the song. Every syllable of the song is a light hanging in the world. Swipe toward the next one and the rabbit turns to liquid light and pours itself into it; keep the chain and it runs ahead of the camera, and is thrown from storey to storey of floating land, up to 88 metres above the way. Long streams of light to hold on to. Tilt the phone to run from side to side and pick up diamonds; the better you play, the faster it runs. Comes with an original drum and bass track, First Light, and turns your own MP3 or WAV into a run. Touch, mouse, keyboard and gamepad.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <script type="importmap">{"imports":{"three":"./lib/three.module.min.js"}}</script>
 <style>
@@ -30,7 +30,10 @@ h1{font-weight:300;font-size:clamp(40px,7.2vw,92px);line-height:.92;letter-spaci
 /* the opening */
 #skip{position:fixed;right:calc(22px + var(--pr));bottom:calc(20px + var(--pb));min-height:48px;padding:14px 16px 8px;color:#fff3e2;opacity:0;pointer-events:none;transition:opacity .15s;z-index:3;text-shadow:0 0 18px #000,0 0 6px #000}[data-mode=cut] #skip{opacity:.78;pointer-events:auto;transition:opacity .6s 1.2s}#skip:hover{opacity:1}
 /* in the run */
-#mult{position:absolute;left:calc(22px + var(--pl));top:calc(16px + var(--pt));font-size:44px;font-weight:300;line-height:1;color:#fff;text-shadow:0 0 22px rgba(4,20,70,.85),0 1px 6px rgba(4,14,44,.7)}#mult.pop{animation:pop .5s cubic-bezier(.2,.8,.2,1)}@keyframes pop{from{transform:scale(1.7);opacity:.2}}#d-more{font-size:17px;line-height:1.4;max-width:24em;color:rgba(255,226,196,.86)}
+#mult{font-size:20px;line-height:1;color:#dffcff;opacity:.85}#mult.pop{animation:pop .5s cubic-bezier(.2,.8,.2,1)}@keyframes pop{from{transform:scale(1.7);opacity:.2}}
+#score{position:absolute;left:calc(22px + var(--pl));top:calc(20px + var(--pt));color:#fff;text-shadow:0 0 18px rgba(4,30,60,.7),0 1px 5px rgba(4,20,44,.55)}#score div{display:flex;align-items:baseline;gap:10px}#pts{font-size:30px;font-weight:300;line-height:1;font-variant-numeric:tabular-nums}#score i{display:block;width:92px;height:2px;margin-top:9px;background:rgba(255,255,255,.26);border-radius:2px;overflow:hidden}#pace{display:block;height:100%;background:#c9fbff;transform:scaleX(0);transform-origin:left}
+#gain{position:absolute;left:0;top:0;font-size:22px;font-weight:300;line-height:1;color:#f2ffff;font-variant-numeric:tabular-nums;opacity:0;will-change:transform,opacity;text-shadow:0 0 14px rgba(4,40,70,.8),0 1px 4px rgba(4,20,44,.6)}
+#d-more{font-size:17px;line-height:1.4;max-width:24em;color:rgba(255,226,196,.86)}
 [data-mode=run] #hud,[data-mode=pause] #hud{display:block}#hud{pointer-events:none}#pauseb{position:absolute;right:calc(14px + var(--pr));top:calc(14px + var(--pt));width:52px;height:52px;display:grid;place-items:center;pointer-events:auto}#pauseb::before{content:"";width:11px;height:16px;border:solid #fff;border-width:0 1.5px;opacity:.45;transition:opacity .2s}#pauseb:hover::before,#pauseb:focus-visible::before{opacity:1}
 #nums{display:flex;flex-direction:column;gap:2px}#hint{position:absolute;left:16px;right:16px;bottom:calc(9% + var(--pb));text-align:center;font-size:22px;opacity:0;transition:opacity .7s;text-shadow:0 1px 16px rgba(4,14,44,.95),0 0 44px rgba(4,14,44,.9)}#hint.on{opacity:1}
 /* pause and results */
@@ -60,7 +63,7 @@ h1{font-weight:300;font-size:clamp(40px,7.2vw,92px);line-height:.92;letter-spaci
   </div>
 </main>
 <button id="skip">Skip</button>
-<section id="hud" class="panel"><p id="mult" aria-hidden="true"></p>
+<section id="hud" class="panel"><div id="score" aria-hidden="true"><div><span id="pts">0</span><span id="mult"></span></div><i><span id="pace"></span></i></div><span id="gain" aria-hidden="true"></span>
   <button id="pauseb" aria-label="Pause"></button>
   <p id="hint"></p>
 </section>

@@ -2,33 +2,36 @@
 import*as THREE from'three';
 import{U,RAIL,PEARL}from'./world.js';
 import{N3}from'./rabbit.js';
-const MAX=260,TR=72,NS=20;
+const MAX=420,TR=72,NS=20;
 export class Fx{
   constructor(scene){this.g=new THREE.Group();scene.add(this.g);
     { // everything round: one quad each, drawn in a single call
       const g=new THREE.InstancedBufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array([-1,-1,0,1,-1,0,1,1,0,-1,1,0]),3));g.setIndex([0,1,2,0,2,3]);this.aP=new THREE.InstancedBufferAttribute(new Float32Array(MAX*4),4);this.aQ=new THREE.InstancedBufferAttribute(new Float32Array(MAX*4),4);this.aP.setUsage(THREE.DynamicDrawUsage);this.aQ.setUsage(THREE.DynamicDrawUsage);g.setAttribute('aP',this.aP);g.setAttribute('aQ',this.aQ);g.instanceCount=0;
       const m=new THREE.ShaderMaterial({uniforms:U,transparent:true,depthWrite:false,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor,
-        vertexShader:`attribute vec4 aP,aQ;varying vec2 vQ;varying vec4 vI;varying float vD;void main(){vec4 c=viewMatrix*vec4(aP.xyz,1.);vD=-c.z;vec2 p=position.xy;if(aQ.y>7.5&&aQ.y<8.5){float a=aQ.w;p*=vec2(1.,.35+.5*abs(sin(a*1.7)));p=mat2(cos(a),sin(a),-sin(a),cos(a))*p;}if(aQ.y>2.5&&aQ.y<3.5){float a=aQ.w;p*=vec2(.22,1.);p=mat2(cos(a),sin(a),-sin(a),cos(a))*p;}c.xy+=p*aP.w;if(aQ.y>3.5&&aQ.y<4.5)c.xyz*=.6;if(aQ.y>4.5&&aQ.y<5.5)c.xyz*=.4;if(aQ.y>8.5||aQ.y>5.5&&aQ.y<6.5)c.xyz*=.45;vQ=position.xy;vI=aQ;gl_Position=projectionMatrix*c;}`,
+        vertexShader:`attribute vec4 aP,aQ;varying vec2 vQ;varying vec4 vI;varying float vD;void main(){vec4 c=viewMatrix*vec4(aP.xyz,1.);vD=-c.z;vec2 p=position.xy;if(aQ.y>7.5&&aQ.y<8.5){float a=aQ.w;p*=vec2(1.,.35+.5*abs(sin(a*1.7)));p=mat2(cos(a),sin(a),-sin(a),cos(a))*p;}if(aQ.y>2.5&&aQ.y<3.5){float a=aQ.w;p*=vec2(.22,1.);p=mat2(cos(a),sin(a),-sin(a),cos(a))*p;}c.xy+=p*aP.w;if(aQ.y>3.5&&aQ.y<4.5)c.xyz*=.6;if(aQ.y>4.5&&aQ.y<5.5)c.xyz*=.4;if(aQ.y>9.5||aQ.y>5.5&&aQ.y<6.5)c.xyz*=.45;vQ=position.xy;vI=aQ;gl_Position=projectionMatrix*c;}`,
         fragmentShader:PEARL+N3+/*glsl*/`varying vec2 vQ;varying vec4 vI;varying float vD;uniform float uTime,uBeat;uniform vec3 uSky,uSunC,uLeaf,uLeaf2;
         void main(){float r=length(vQ);if(r>1.)discard;float a=vI.x,k=vI.y;vec3 c=vec3(0.);float al=0.;float rim=1.-r;
-          if(k<.5){ // a drop of the same white liquid the rabbit is made of: it never holds still, and it reaches out as its moment comes. z = how close that is, w = its own seed
-            float an=atan(vQ.y,vQ.x);vec2 dv=vQ/max(r,1e-4);float wb=n3(vec3(dv*1.15,uTime*1.5+vI.w*9.)),w2=n3(vec3(dv*2.8+wb,uTime*2.6+vI.w*5.));
-            float R0=.36*(1.+.05*uBeat),d=r/(R0*(1.+(.11+.13*vI.z)*wb+(.02+.05*vI.z)*w2)),e=fwidth(d)*1.2+.012;
-            // threads that leave its skin and come back to it
-            float th=pow(1.-abs(n3(vec3(dv*2.1,r*3.4-uTime*2.2+vI.w*7.))),7.)*smoothstep(1.0,.34,r)*smoothstep(.8,1.15,d);
-            float hz=max(d-1.,0.);al=.30*exp(-hz*2.4)*smoothstep(0.,.5,rim);c=vec3(.95,.93,.88)*(exp(-hz*4.2)*.55*(1.+.6*vI.z)+th*(.06+.30*vI.z))*smoothstep(0.,.35,rim);
-            float in1=smoothstep(1.+e,1.-e,d);if(in1>0.){float q=min(d,1.),f=sqrt(1.-q*q);vec3 n=vec3(dv*q,f);float sw=n3(n*1.5+vec3(vI.w*7.,-uTime*.8,uTime*.5)),vn=pow(1.-abs(sw),5.);float lt=dot(n,normalize(vec3(-.35,.75,.55)))*.5+.5;
-              vec3 b=mix(vec3(.30,.32,.38),vec3(1.20,1.17,1.10),smoothstep(.10,.80,lt+.12*sw));b+=vec3(1.,.97,.9)*(vn*.10+pow(f,3.)*(.35+.75*vI.z)+pow(1.-f,3.)*.55);b+=vec3(1.)*smoothstep(.965,.99,dot(n,normalize(vec3(-.42,.70,.58))))*1.4;c=mix(c,b,in1);al=mix(al,1.,in1);}}
+          if(k<.5){ // an orb: a round, clear drop with a light at its heart and a clean bright skin. z = how close its moment is, w = its own seed
+            float an=atan(vQ.y,vQ.x);vec2 dv=vQ/max(r,1e-4);float R0=.30*(1.+.035*uBeat+.06*vI.z),d=r/(R0*(1.+(.012+.030*vI.z)*n3(vec3(dv*1.4,uTime*2.2+vI.w*9.)))),e=fwidth(d)*1.2+.012;
+            float hz=max(d-1.,0.);c=vec3(.42,1.02,1.10)*(exp(-hz*3.4)*(.34+.45*vI.z)+.10*exp(-hz*1.3))*smoothstep(0.,.55,rim);al=.10*exp(-hz*2.6)*smoothstep(0.,.5,rim);
+            float in1=smoothstep(1.+e,1.-e,d);if(in1>0.){float q=min(d,1.),f=sqrt(1.-q*q);vec3 n=vec3(dv*q,f);float sw=n3(n*1.35+vec3(vI.w*7.,-uTime*.7,uTime*.5)),fr=pow(1.-f,2.4);
+              vec3 b=mix(vec3(.05,.34,.42),vec3(.22,.74,.82),smoothstep(-.9,.9,n.y+.5*sw));b+=vec3(.55,1.05,1.08)*pow(1.-abs(sw),6.)*f*.22;                       // clear aqua, with a slow current in it
+              b+=vec3(1.05,1.18,1.18)*(exp(-q*q*6.5)*(1.05+.7*vI.z)+exp(-q*q*2.0)*.22);                                                                // the heart
+              b+=vec3(.95,1.16,1.18)*fr*1.25;b+=vec3(1.1)*smoothstep(.90,.985,dot(n,normalize(vec3(-.46,.66,.60))))*1.1;c=mix(c,b,in1);al=mix(al,1.,in1);}}
           else if(k<1.5){ // cloud kicked up by paws and landings
             float w=n3(vec3(vQ*1.9+vI.w*9.,uTime*.5+vI.w*5.));al=smoothstep(1.,.15,r+w*.42)*.22;c=(uSky*1.5+uSunC*(.16+.25*(vQ.y*.5+.5)))*al;}
           else if(k<3.5){c=vec3(.75,.92,1.)*pow(max(0.,1.-abs(vQ.x)),2.)*smoothstep(1.,.1,abs(vQ.y))*2.2;}                               // a spark
           else if(k<4.5){float R=vI.z,q=(r-R*.86)/(.030+.05*R);c=(vec3(.55,.84,1.)*exp(-q*q)*.9+vec3(.30,.62,1.)*exp(-r*r*(6.+16.*R))*.8+vec3(1.)*exp(-r*r*(40.+60.*R)))*(1.-R)*(1.-R)*rim;}  // a catch: a thin wave and a flash
           else if(k<5.5){float tw=1.+.25*sin(uTime*9.+vI.w*40.);vec2 q=abs(vQ);float ray=exp(-q.x*22.)*exp(-q.y*3.6)+exp(-q.y*22.)*exp(-q.x*3.6);c=(vec3(1.)*exp(-r*r*190.)*2.2+vec3(.35,.68,1.)*exp(-r*r*34.)*.75+vec3(.12,.40,1.)*.30*rim*rim*rim/(1.+r*r*18.)+vec3(.62,.86,1.)*ray*vI.z*.9)*rim*tw;}   // a small light, or an orb that is still a star
-          else if(k>8.5){vec2 q=vec2(abs(vQ.x),vQ.y*vI.z);float g=0.;for(int i=0;i<2;i++){float y=q.y-.42+float(i)*.62+q.x*.80;g+=(smoothstep(.17,.11,abs(y))*smoothstep(.80,.74,q.x)+exp(-y*y*26.)*.35*smoothstep(1.,.5,q.x))*(i==0?1.:.55);}vec3 tn=vI.z>0.?vec3(.62,.88,1.):vec3(1.,.80,.42);c=(tn*(.75+.9*vI.w)+vec3(1.)*vI.w*.5)*g;al=g*.35;}   // leap, slam: which way to flick
+          else if(k>9.5){float an=atan(vQ.x,vQ.y)/6.28318;an=an<0.?an+1.:an;float q=(r-.90)/.026,o=smoothstep(vI.z+.004,vI.z-.004,an);c=vec3(.92,1.18,1.18)*exp(-q*q)*(.16+1.25*o);al=exp(-q*q)*.25*o;}   // how much of a stream has been held: a hair of light that closes round the rabbit
+          else if(k>8.5){ // a diamond, turning
+            float t=uTime*1.7+vI.w*6.28,y=vQ.y+.10,ax=abs(vQ.x);float top=.40,wd=y>top?mix(.72,.46,(y-top)/.28):.72*(y+.95)/(top+.95);float in1=step(y,.68)*step(-.95,y)*smoothstep(wd+.03,wd-.03,ax);
+            float fx1=vQ.x/max(wd,.02),f=floor((fx1*.5+.5)*3.+sin(t)*.9),l=.5+.5*sin(t*1.3+f*2.1+(y>top?1.7:0.));float ed=smoothstep(.10,.0,abs(y-top))*.5+smoothstep(.75,1.,abs(fx1))*.45;
+            c=mix(vec3(.16,.62,.70),vec3(1.0,1.22,1.20),pow(l,1.6))+vec3(.9,1.1,1.1)*ed;c*=in1;al=in1*.94;float sp=pow(max(0.,sin(t*1.9+vI.w*9.)),24.);c+=vec3(.9,1.12,1.12)*sp*(exp(-abs(vQ.x)*16.)*exp(-abs(vQ.y)*3.)+exp(-abs(vQ.y)*16.)*exp(-abs(vQ.x)*3.))*1.6*rim+vec3(.3,.8,.86)*.12*rim*rim;}
           else if(k>7.5){al=smoothstep(1.,.8,r+.25*smoothstep(.3,0.,abs(vQ.x))*smoothstep(.4,1.,vQ.y));c=mix(uLeaf,uLeaf2,vI.z)*(uSky*2.6+uSunC*.75)*al;}   // a petal, a leaf, a blade of grass
           else if(k>6.5){float h=r*r;c=(vec3(1.)*exp(-h*26.)*1.25+vec3(.45,.78,1.)*exp(-h*9.)*.60+vec3(.06,.32,1.)*exp(-h*3.2)*.34)*smoothstep(0.,.5,rim);al=exp(-h*20.)*.5;}
           else{float q=(r-.93)/(.020+min(vI.z,1.)*.02);c=(vI.z>1.2?vec3(1.,.80,.42)*1.25:vec3(.58,.84,1.))*exp(-q*q)*smoothstep(1.,.985,r);}                                     // the ring that closes on an orb as its moment comes
-          if((k>1.5&&k<7.5)||k>8.5)c=pearl(c)*1.25;float fz=k>8.5?1.:k>7.5?smoothstep(2.6,6.,vD):smoothstep(.6,2.6,vD);gl_FragColor=vec4(c*a*fz,al*a*fz);}`});
+          if(k>1.5&&k<7.5)c=pearl(c)*1.25;float fz=k>8.5?1.:k>7.5?smoothstep(2.6,6.,vD):smoothstep(.6,2.6,vD);gl_FragColor=vec4(c*a*fz,al*a*fz);}`});
       this.dots=new THREE.Mesh(g,m);this.dots.frustumCulled=false;this.dots.renderOrder=12;this.g.add(this.dots);this.n=0}
     { // the stroke: a brush of light that hangs where the rabbit poured itself through the air, and dissolves
       const g=new THREE.BufferGeometry();this.tp=new THREE.BufferAttribute(new Float32Array(TR*2*3),3);this.tq=new THREE.BufferAttribute(new Float32Array(TR*2*4),4);this.tp.setUsage(THREE.DynamicDrawUsage);this.tq.setUsage(THREE.DynamicDrawUsage);g.setAttribute('position',this.tp);g.setAttribute('aT',this.tq);const I=[];for(let i=0;i<TR-1;i++){const a=i*2;I.push(a,a+1,a+2,a+1,a+3,a+2)}g.setIndex(I);
@@ -59,7 +62,7 @@ export class Fx{
   // the pipes of a course: each a real tube along the rail, its rows spaced in song time
   setPipes(P,course,base,song){for(const p of this.pipes){this.g.remove(p.m);p.m.geometry.dispose();p.m.material.dispose()}this.pipes=P.map(p=>{const n=Math.ceil((p.t1-p.t0)*46),W=NS+1,A=new Float32Array((n+1)*W*3),C=new Float32Array((n+1)*W*4),I=[];let k=0;for(let i=0;i<=n;i++){const t=lerp(p.t0,p.t1,i/n),s=course.s(t),o=p.off(t),h=base(t)+o[1],b=(t-song.t0)/song.beat;const mb=course.v(t)*song.beat;for(let j=0;j<W;j++,k++){A.set([s,j/NS*Math.PI*2,0],k*3);C.set([o[0],h,b,mb],k*4)}}
       for(let i=0;i<n;i++)for(let j=0;j<NS;j++){const a=i*W+j,b=a+W;I.push(a,b,a+1,b,b+1,a+1)}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(A,3));g.setAttribute('aC',new THREE.BufferAttribute(C,4));g.setIndex(I);const mt=this.pm();mt.uniforms.uS0.value=course.s(p.t0);mt.uniforms.uS1.value=course.s(p.t1);const m=new THREE.Mesh(g,mt);m.frustumCulled=false;m.renderOrder=9;m.visible=false;this.g.add(m);return{p,m,u:mt.uniforms}})}
-  showPipes(t,inside,dt,sh){for(const q of this.pipes){const w=q.p.t0-t,on=w<3.4&&t<q.p.t1+.3;q.m.visible=on;if(!on)continue;q.u.uSh.value.set(...sh,0);const i=inside===q.p.n&&inside.on?1:0,lost=w<-.1&&!i;q.u.uIn.value+=(i-q.u.uIn.value)*Math.min(1,dt*10);const to=smooth(3.4,2.7,w)*smooth(.3,.05,t-q.p.t1)*(lost?.35:1);q.u.uOp.value+=(to-q.u.uOp.value)*Math.min(1,dt*12)}}
+  showPipes(t,inside,dt,sh){for(const q of this.pipes){const w=q.p.t0-t,on=w<3.4&&t<q.p.t1+.3&&Math.abs((q.p.k||0)-sh[3])<2;q.m.visible=on;if(!on)continue;q.u.uSh.value.set(sh[0],sh[1],sh[2],0);const my=(q.p.k||0)===(q.p.all?sh[3]:0)||!q.p.all,i=my&&inside===q.p.n&&inside.on?1:0,lost=w<-.1&&!i;q.u.uIn.value+=(i-q.u.uIn.value)*Math.min(1,dt*10);const to=smooth(3.4,2.7,w)*smooth(.3,.05,t-q.p.t1)*(lost?.35:1)*(my?1:.35);q.u.uOp.value+=(to-q.u.uOp.value)*Math.min(1,dt*12)}}
   begin(){this.n=0}
   dot(p,size,alpha,kind,z=0,w=0){if(this.n>=MAX||alpha<=.003)return;const i=this.n++*4;this.aP.array.set([p.x,p.y,p.z,size],i);this.aQ.array.set([alpha,kind,z,w],i)}
   burst(p,size=1){this.bursts.push({p:p.clone(),t:0,size})}

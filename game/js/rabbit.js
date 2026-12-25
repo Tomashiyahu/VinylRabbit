@@ -59,13 +59,13 @@ export class Rabbit{
         float up=dot(n,uUp)*.5+.5,sl=clamp(dot(n,normalize(uSun+uUp*.55))*.62+.38,0.,1.),form=up*.58+sl*.42;
         vec3 q=vG*vec3(8.,10.,10.)+vec3(uTime*2.2,-uTime*.6,0.);float w0=n3(q),vein=pow(1.-abs(w0),8.);
         vec3 c=mix(vec3(.010,.050,.36),vec3(.060,.255,.86),smoothstep(.12,.62,form));c=mix(c,vec3(.66,.84,1.),smoothstep(.52,1.02,form+.12*fur)*(.30+.70*fur));c*=.48+.58*fur;{vec3 dy=mix(vec3(.105,.205,.50),vec3(.46,.66,.98),smoothstep(.10,.60,form));dy=mix(dy,vec3(1.,1.,1.02),smoothstep(.42,.95,form+.12*fur)*(.45+.55*fur));dy*=.62+.44*fur;c=mix(dy,c,uNight);}
-        c=mix(vec3(.30,.31,.35),vec3(1.10,1.07,1.01),smoothstep(.16,.86,form+.10*fur))*(.74+.30*fur);
-        c+=.75*vec3(1.,.98,.93)*pow(fc,2.2)*(.10+.12*uBeat+.08*w0)+vec3(1.,.97,.9)*vein*(.12+.18*uFlow)*(.4+.6*fc);
-        c+=vec3(.92,.98,1.)*pow(rim,3.2)*smoothstep(.40,.95,sl)*1.25-vec3(.10,.09,.07)*pow(rim,1.8)*(1.-sl);
+        c=mix(vec3(.13,.40,.46),vec3(1.02,1.16,1.15),smoothstep(.14,.84,form+.10*fur))*(.74+.30*fur);
+        c+=.75*vec3(.80,1.05,1.05)*pow(fc,2.2)*(.10+.12*uBeat+.08*w0)+vec3(1.,.97,.9)*vein*(.12+.18*uFlow)*(.4+.6*fc);
+        c+=vec3(.92,.98,1.)*pow(rim,3.2)*smoothstep(.40,.95,sl)*1.25+vec3(.02,.20,.24)*pow(rim,1.8);
         c=c*(1.-ink*.90)+vec3(.012,.035,.12)*ink;float al=1.;
         // poured into the air it is a stream of pure light: burning at the heart, thinning to blue, and gone at the edges
         if(vM>.01){vec3 k=vec3(vA*7.+uTime*5.,vN.x*1.3,vN.y*1.3+vN.z);float w1=n3(k),w2=n3(k*2.3+7.),hd=clamp(1.-vA,0.,1.);float silk=pow(1.-abs(w1),5.)*.7+pow(1.-abs(w2),7.)*.5;
-          vec3 lq=mix(vec3(.02,.13,.80),vec3(.10,.42,1.),fc)*(.45+.65*fc)+vec3(.55,.83,1.)*silk*fc*(.30+.35*hd)+vec3(1.)*pow(fc,2.6)*(.12+1.05*hd*hd)+vec3(.30,.66,1.)*pow(hd,9.)*.9;{float l=dot(lq,vec3(.24,.42,.34));lq=mix(vec3(.55,.56,.60),vec3(1.15,1.12,1.05),fc)*(.35+.65*fc)+vec3(1.15,1.12,1.05)*l*.9;}float la=smoothstep(.03,.40,fc)*(1.-.62*min(vA*vA,1.));float km=smoothstep(.05,.8,vM);c=mix(c,lq*la,km);al=mix(1.,la*.85,km);}
+          vec3 lq=mix(vec3(.02,.13,.80),vec3(.10,.42,1.),fc)*(.45+.65*fc)+vec3(.55,.83,1.)*silk*fc*(.30+.35*hd)+vec3(1.)*pow(fc,2.6)*(.12+1.05*hd*hd)+vec3(.30,.66,1.)*pow(hd,9.)*.9;{float l=dot(lq,vec3(.24,.42,.34));lq=mix(vec3(.30,.78,.86),vec3(1.05,1.20,1.19),fc)*(.35+.65*fc)+vec3(.95,1.18,1.18)*l*.9;}float la=smoothstep(.03,.40,fc)*(1.-.62*min(vA*vA,1.));float km=smoothstep(.05,.8,vM);c=mix(c,lq*la,km);al=mix(1.,la*.85,km);}
         c*=mix(uGain*(.96+.16*uFlow),.92+.22*(uGain-1.),vM);
         // the ordinary rabbit in the lamplit room
         if(uLight<.999){float li=litAt(),e=li*(1.-li)*4.;vec3 t0=texture2D(tFur,vUv).rgb;float ey=smoothstep(.36,.20,dot(t0,vec3(.3,.59,.11)));vec3 base=mix(coat(t0),t0*t0,ey);

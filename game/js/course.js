@@ -46,7 +46,7 @@ export function planMoves(song){
   // ascents: stairs of light that leave the ground and go up through three storeys of land, 24, 52 and 88 metres above the way. U = one step of it: about as long as a breath.
   // Lights climb during the even steps; land hangs beside the way from the end of its climb until the whole ascent is over
   const U=Math.max(1,Math.round(2.7/bar))*bar,RD=[],AS=[];{let z=1,last=-9,k=0;for(let b=4;b<bars.length;b++){const q=bars[b],t0=T(b);if(q.k==='intro'||q.k==='outro'||q.i%2)continue;if(t0<last+1.8*U)continue;let top=q.k==='drop'||k%3===2?3:2;if(t0+(2*top+2)*U>end0-bar)top=2;if(t0+6*U>end0-bar)break;
-      z=-z;const A={t0,U,top,side:z,te:t0+(2*top+2)*U,X:[0,z*9,-z*15,z*3],Y:[0,24,52,88],roads:[null]};for(let j=1;j<=top;j++){const e=j===top?2*top+1:2*top,r={tier:j,A,ta:t0+(2*j-1)*U,tb:t0+e*U,x:A.X[j],w:[0,5.6,6.4,7.4][j],H:A.Y[j]};r.t0=r.ta-.45;r.t1=r.tb+.12;A.roads.push(r);RD.push(r)}
+      z=-z;const A={t0,U,top,side:z,te:t0+(2*top+2)*U,X:[0,z*9,-z*15,z*3],Y:[0,24,52,88],roads:[null]};for(let j=1;j<=top;j++){const e=j===top?2*top+1:2*top,r={tier:j,A,ta:t0+(2*j-1)*U,tb:t0+e*U,x:A.X[j],w:[0,5.6,6.4,7.4][j],H:A.Y[j]};r.t0=r.ta-.12;r.t1=r.tb+.12;A.roads.push(r);RD.push(r)}
       AS.push(A);last=A.te;k++}
     for(let i=W.length-1;i>=0;i--)if(AS.some(A=>W[i].t<A.te&&W[i].e>A.t0-bar))W.splice(i,1)}
   const fl=[],rk=f=>f.air+(f.slam?3:0)+(f.gap?1:0);for(const f of F.sort((p,q)=>rk(q)-rk(p)||p.t-q.t)){if(f.t<e||f.e>end0-1.2*B||f.H>10&&AS.some(A=>f.e>A.t0-.2*bar&&f.t<A.te+.5*bar)||AS.some(A=>f.e>A.t0-.6*B&&f.t<A.t0+.8*U)||W.some(w=>f.t>w.t-.4*B&&f.t<w.e+.5*B||f.e>w.t-.6*B&&f.e<w.e)||fl.some(g=>f.t<g.e+1.3*B&&g.t<f.e+1.3*B))continue;fl.push(f)}fl.sort((p,q)=>p.t-q.t);

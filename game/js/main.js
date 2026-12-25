@@ -25,9 +25,9 @@ const world=new World(scene),post=new Post(renderer,MANUAL?4:touch?2:4),fx=new F
 // ---------- size and quality
 let W=1,H=1,q=1,qMax=1;const calm=matchMedia('(prefers-reduced-motion:reduce)').matches,soft=calm?.25:1;
 function size(){W=innerWidth;H=innerHeight;const px=W*H*Math.min(devicePixelRatio||1,2)**2;qMax=Math.min(1,Math.sqrt((touch?1.5e6:2.6e6)/px));const d=Math.min(devicePixelRatio||1,2)*Math.min(q,qMax);const w=Math.max(64,Math.round(W*d)),h=Math.max(64,Math.round(H*d));renderer.setSize(w,h,false);post.size(w,h);room.u.uPx.value=d*1.6;cam.aspect=W/H;cam.updateProjectionMatrix();flame.reset()}
-addEventListener('resize',size);
+addEventListener('resize',()=>{size();if(mode==='title')prep(600)});
 const perf={n:0,s:0,bad:0,good:0};
-function quality(ms){if(MANUAL)return;perf.n++;perf.s+=Math.min(ms,100);if(perf.n<50)return;const a=perf.s/perf.n;perf.n=perf.s=0;const now=Math.min(q,qMax);if(a>20.5){perf.good=0;if(++perf.bad>=1&&now>.42){q=now*.86;world.thin(.82);if(q<.62&&flame.sh>112){flame.size(112,352);flame.iters=8}size()}}else if(a<11&&now<qMax){if(++perf.good>6){q=Math.min(qMax,now*1.1);perf.good=0;size()}}else perf.good=0}
+function quality(ms){if(MANUAL||dw||T<4)return;perf.n++;perf.s+=Math.min(ms,100);if(perf.n<50)return;const a=perf.s/perf.n;perf.n=perf.s=0;const now=Math.min(q,qMax);if(a>20.5){perf.good=0;if(++perf.bad>=1&&now>.42){q=now*.86;world.thin(.82);if(q<.62&&flame.sh>112){flame.size(112,352);flame.iters=8}size()}}else if(a<11&&now<qMax){if(++perf.good>6){q=Math.min(qMax,now*1.1);perf.good=0;size()}}else perf.good=0}
 
 // ---------- the songs
 let song=null,course=null,env=null;
@@ -45,7 +45,7 @@ async function ownSong(ab,name,progress){const b=await decode(ab);const x=mono(b
   const L=b.getChannelData(0),R=b.numberOfChannels>1?b.getChannelData(1):L,v=await findVoice(L,R,b.sampleRate,{split:true,tick:p=>progress(.35+.65*p)});const lead=sound.ctx.createBuffer(1,L.length,b.sampleRate);lead.copyToChannel(v.lead,0);
   return{...a,voice:v.notes.map(({t,d,p,g,c})=>({t,d,p,g,c})),id:'own:'+name,title:name.replace(/\.[^.]+$/,'').replace(/^[0-9a-f]{8}-/,'').replace(/[_]+/g,' ').slice(0,60),by:'Your song',parts:{bed:b,lead},trim:0,env}}
 function setSong(s){song=s;course=new Course(s,planMoves(s));world.setCourse(course);roads.build(course);U.uSr.value=0;
-  {const m=s.title.match(/^(.+?)\s+[-–—]\s+(.+)$/);room.label(m?m[2]:s.title,s.by!=='Your song'?s.by:m?m[1]:'')}$('#track').textContent=s.title;$('#by').textContent=s.by;best()}
+  {const m=s.title.match(/^(.+?)\s+[-–—]\s+(.+)$/);room.label(m?m[2]:s.title,s.by!=='Your song'?s.by:m?m[1]:'')}$('#track').textContent=s.title;$('#by').textContent=s.by;best();made='';prep()}
 const bkey=()=>song.id+'@'+LEVELS[level].name;
 function best(){const b=store.get('best2',{})[bkey()];$('#best').textContent=b?`Best on ${LEVELS[level].name}: ${b}%`:''}
 
@@ -56,43 +56,55 @@ const st={R:[1,0,0],U:[0,1,0],T:[0,0,-1],x:0,h:0,ph:0,rate:2,speed:0,vh:0,air:fa
 const ui=m=>{mode=m;if(m==='run'||m==='cut')document.activeElement?.blur?.();document.body.dataset.mode=m};
 
 const por=()=>clamp((1.15-W/H)/.6,0,1);   // how much of a standing phone this picture is
-function begin(){const q=por();chart=makeChart(song,course,{X:lerp(9.2,5.4,q),level});fx.setPipes(chart.notes.filter(n=>n.L).map(n=>({n,t0:n.t,t1:n.t+n.L,off:t=>[n.off(t),n.offY(t)+FEET]})),course,t=>course.base(t),song);fresh()}
+let made='';const want=()=>song.id+'|'+level+'|'+por().toFixed(2);
+function begin(){if(made===want()){fresh();return}const q=por();chart=makeChart(song,course,{X:lerp(9.2,5.4,q),level});const L=[];for(const n of chart.notes){if(!n.L)continue;const base={n,t0:n.t,t1:n.t+n.L};if(!n.P||!n.P[0])L.push({...base,k:0,all:!!n.P,off:t=>[n.off(t),n.offY(t)+FEET]});if(n.P)n.P.forEach((p,k)=>{if(p&&p.on)L.push({...base,k,all:true,off:t=>[p.x+clamp((n.off(t)-n.x)*.5,-p.w,p.w),course.line(course.s(t))-course.base(t)+p.y+(n.offY(t)-n.y)*.7+FEET]})})}
+  fx.setPipes(L,course,t=>course.base(t),song);made=want();fresh()}
+// while nothing is asked of it the level is laid out, sent to the graphics card, and tried once: how fast it is drawn decides how fine the picture will be, before the run and not in the middle of it
+let prepT=0;function prep(ms=350){clearTimeout(prepT);prepT=setTimeout(()=>{if(mode!=='title'||!ready||!song)return;try{begin();warm();if(!MANUAL&&!sound.ctx)readySong(songs.first).catch(()=>{});if(!MANUAL)bench()}catch(e){console.error(e)}},ms)}
+function bench(){const g=renderer.getContext(),px=new Uint8Array(4),c=cam.clone(),go=()=>{renderer.setRenderTarget(post.main);renderer.render(scene,c);g.readPixels(0,0,1,1,g.RGBA,g.HALF_FLOAT,new Uint16Array(4));g.finish();g.getError()};c.position.set(0,6,10);c.lookAt(0,3,-30);c.updateMatrixWorld();c.matrixWorldInverse.copy(c.matrixWorld).invert();U.uSr.value=course.s(8);U.uCr.value.set(...course.frame(U.uSr.value,F0).p);U.uK.value=1;world.update(U.uSr.value);roads.update(U.uSr.value);go();const t=performance.now();for(let i=0;i<3;i++)go();const ms=(performance.now()-t)/3;renderer.setRenderTarget(null);if(ms>9&&!bench.done){bench.done=true;q=clamp(Math.sqrt(9/ms),.5,1)*Math.min(1,qMax);if(ms>16)world.thin(.75);size()}}
 let chart=null;
 function fresh(){course.flights.forEach(f=>f.low=0);run=new Run(course,chart);run.wAll=chart.total;T=AGAIN;run.t=T;dw=null;auto=Q.has('auto')?new Auto(run,{v:+(Q.get('v')||34),late:+(Q.get('late')||0),wob:+(Q.get('wob')||0),slip:+(Q.get('slip')||0),jit:+(Q.get('jit')||0)}):null;hist=[];fx.sparks=[];fx.bursts=[];fx.dusts=[];camS={dip:0,dv:0,fl:0};U.uRecF.value=U.uRecH.value=0;U.uBloom.value.set(0,9,0,0);sunA=null;lastBeat=-1;lastBar=-1;secKind='';secN=0;drag=null;rw=null;held.clear();learn={dash:0,hold:0,up:0};flame.reset();for(const r of U.uRip.value)r.z=9;mood.go(moodOf('intro',course.lands[0]),1);st.landT=9;st.poseW=0;ph=0;showMult()}
-async function play(){if(mode==='busy')return;const from=mode;sound.ensure();sound.ctx.resume?.();if(!song.parts){ui('busy');cut.load=.3;try{await readySong(song)}catch(e){console.error(e);ui(from);note('The song did not load. Check the connection and press Play again.',4000);return}}
-  sound.load(song.parts||{bed:null},song.trim||0);begin();if(from==='title'){warm(true);tr=0;steps=[];cut.f0=cut.fill||0;cut.b0=cut.busy||0;cut.fill=cut.busy=0;sound.crackle(.5);ui('cut')}else start()}
+async function play(){if(mode==='busy')return;const from=mode;askTilt();clearTimeout(prepT);sound.ensure();sound.ctx.resume?.();if(!song.parts){ui('busy');cut.load=.3;try{await readySong(song)}catch(e){console.error(e);ui(from);note('The song did not load. Check the connection and press Play again.',4000);return}}
+  sound.load(song.parts||{bed:null},song.trim||0);begin();if(from==='title'){tr=0;steps=[];cut.f0=cut.fill||0;cut.b0=cut.busy||0;cut.fill=cut.busy=0;sound.crackle(.5);ui('cut')}else start()}
 // from the scene, the run begins at the very moment of the landing; the scene is then drawn around it until nothing of it is left
 function start(scene=false){const from=scene?START:AGAIN;ui('run');rabbit.root.visible=true;post.fin.uniforms.uBars.value=-.1;sound.crackle(0);dw=scene?{d:Math.max(0,tr-AT.land)}:null;T=from+(dw?dw.d:0);sound.start(T);run.t=T;t0fade=scene?-9:shot;if(scene){mood.go('void',1);ph=.92;st.landT=0;st.landK=1}else ph=st.ph;skipT=true}
 let dw=null,t0fade=-9;
 function skip(){if(mode==='cut'&&tr<AT.land-.2){sound.stop();flame.reset();tr=AT.land-.02}}
 function pause(){if(mode!=='run')return;ui('pause');sound.pause();letGo()}
 function resume(){if(mode!=='pause')return;ui('run');sound.resume()}
-function home(){sound.stop();sound.ctx?.resume();sound.wind(0,0);ui('title');cut.t0=shot;cut.fill=cut.busy=0;flame.reset();best()}
+function home(){sound.stop();sound.ctx?.resume();ui('title');cut.t0=shot;cut.fill=cut.busy=0;flame.reset();best();prep(900)}
 function finish(){ui('done');resT=run.share;cut.t0=shot;cut.fill=cut.busy=0;sound.crackle(.35);const a=Math.round(run.share*100),B=store.get('best2',{}),old=B[bkey()]||0;if(a>old&&!auto){B[bkey()]=a;store.set('best2',B)}
   const up=level<2&&a>=88&&!run.lost;$('#acc').textContent=a+'%';$('#d-line').textContent=(a>=99.5?`Every note of ${song.title}.`:a>=88?`You sang ${song.title} almost whole.`:a>=70?'Most of the song was yours.':a>=45?'You have half of it. The rest is still up there.':'Listen for the voice and go where it goes.')+(up?` Now try it at ${LEVELS[level+1].name}.`:'');
-  $('#d-more').textContent=`${run.got} of ${chart.notes.length} lights, ${run.best} in one chain${run.peak?`, ${[0,24,52,88][run.peak]} metres up`:''}${run.lost?`, the needle was set back ${run.lost===1?'once':run.lost+' times'}`:''}`;sound.stop();sound.wind(0,0)}
+  $('#d-more').textContent=`${Math.round(run.points).toLocaleString('en')} points, ${run.got} of ${chart.notes.length} lights, ${run.gemN} diamonds, ${run.best} in one chain${run.peak?`, ${[0,24,52,88][run.peak]} metres up`:''}${run.lost?`, the needle was set back ${run.lost===1?'once':run.lost+' times'}`:''}`;sound.stop();sound.wind(0,0)}
 
 // ---------- hands
 // A finger swipes toward the next light, and stays down to hold on to a stream; between lights it simply leads the rabbit. The mouse points, its button takes the light on the beat.
 // Arrows are swipes, two together a slanted one; Space takes the light on the beat
-const KEYS={ArrowLeft:[-1,0],KeyA:[-1,0],ArrowRight:[1,0],KeyD:[1,0],ArrowUp:[0,1],KeyW:[0,1],ArrowDown:[0,-1],KeyS:[0,-1]},held=new Map();let drag=null,ptr=null,mdown=false,space=false,learn={dash:0,hold:0,up:0};
+const KEYS={ArrowLeft:[-1,0],ArrowRight:[1,0],KeyA:[-1,0,1],KeyD:[1,0,1],ArrowUp:[0,1],KeyW:[0,1],ArrowDown:[0,-1],KeyS:[0,-1]},held=new Map();let drag=null,ptr=null,mdown=false,space=false,learn={dash:0,hold:0,up:0};
 const lean=()=>{let x=0;for(const k of held.keys())x+=KEYS[k][0];if(run)run.kx=clamp(x,-1,1)};
 const beat=()=>{if(run&&mode==='run'&&!rw)run.tap(T)},swipe=(x,y)=>{if(run&&mode==='run'&&!rw)run.key(x,y)};
 function letGo(){held.clear();drag=null;mdown=space=false;if(run)run.kx=0}
 addEventListener('keydown',e=>{if((e.code==='Escape'||e.code==='KeyP')&&mode!=='cut'){if(mode==='run')pause();else if(mode==='pause')resume();return}
-  if(mode==='run'){const d=KEYS[e.code];if(d||e.code==='Space'){e.preventDefault();if(e.repeat||auto)return;ptr=null;if(d){held.set(e.code,T);lean();let x=0,y=0;for(const k of held.keys()){x+=KEYS[k][0];y+=KEYS[k][1]}if(x||y)swipe(x,y)}else{space=true;beat()}}}
+  if(mode==='run'){const d=KEYS[e.code];if(d||e.code==='Space'){e.preventDefault();if(e.repeat||auto)return;ptr=null;if(d){held.set(e.code,T);lean();let x=0,y=0;for(const k of held.keys()){x+=KEYS[k][0];y+=KEYS[k][1]}if((x||y)&&!d[2])swipe(x,y)}else{space=true;beat()}}}
   else if(mode==='cut'&&['Escape','Enter','Space'].includes(e.code)){e.preventDefault();if(tr>.4)skip()}else if(mode==='title'){if(e.code==='Enter'&&document.activeElement===document.body)play();else if(['Digit1','Digit2','Digit3'].includes(e.code))setLevel(+e.code.slice(5)-1)}});
 addEventListener('keyup',e=>{if(e.code==='Space')space=false;if(held.delete(e.code))lean()});
 // how many metres one pixel is, at the distance of the rabbit
 const mpp=()=>2*Math.tan(cam.fov*Math.PI/360)*(camS.dist||9)/H;
-canvas.addEventListener('pointerdown',e=>{if(mode!=='run'||auto)return;e.preventDefault();try{canvas.setPointerCapture(e.pointerId)}catch(_){}if(e.pointerType==='mouse'){ptr={x:e.clientX,y:e.clientY};mdown=true;beat();return}
-  drag={id:e.pointerId,x:e.clientX,y:e.clientY}});
-canvas.addEventListener('pointermove',e=>{if(mode!=='run'||auto)return;if(e.pointerType==='mouse'){if(ptr||Math.abs(e.movementX)+Math.abs(e.movementY)>2)ptr={x:e.clientX,y:e.clientY};return}
-  const d=drag;if(!d||d.id!==e.pointerId||!run)return;const k=mpp()*lerp(1.5,1.8,por());run.move((e.clientX-d.x)*k,-(e.clientY-d.y)*k*1.1);d.x=e.clientX;d.y=e.clientY});
-for(const n of['pointerup','pointercancel'])addEventListener(n,e=>{if(e.pointerType==='mouse')mdown=false;else if(drag&&drag.id===e.pointerId)drag=null});
+canvas.addEventListener('pointerdown',e=>{if(mode!=='run'||auto)return;e.preventDefault();try{canvas.setPointerCapture(e.pointerId)}catch(_){}if(e.pointerType==='mouse'){ptr={x:e.clientX,y:e.clientY};mdown=true;beat();drag={id:e.pointerId,x:e.clientX,y:e.clientY,t:e.timeStamp,m:1};return}
+  drag={id:e.pointerId,x:e.clientX,y:e.clientY,t:e.timeStamp}});
+canvas.addEventListener('pointermove',e=>{if(mode!=='run'||auto)return;if(e.pointerType==='mouse'){if(ptr||Math.abs(e.movementX)+Math.abs(e.movementY)>2)ptr={x:e.clientX,y:e.clientY};if(!mdown)return}
+  // the line is taken as it was drawn, point by point; how fast the hand moves tells a stroke from a gentle lead
+  const d=drag;if(!d||d.id!==e.pointerId||!run||rw)return;const k=mpp()*(d.m?1.05:lerp(1.5,1.8,por())),L=e.getCoalescedEvents?.()||[];for(const q of L.length?L:[e]){const dx=(q.clientX-d.x)*k,dy=-(q.clientY-d.y)*k*1.1,dt=Math.max(4,q.timeStamp-d.t)/1000;if(!dx&&!dy)continue;d.v=(d.v||0)+(Math.hypot(dx,dy)/dt-(d.v||0))*.5;run.move(dx,dy,d.v);d.x=q.clientX;d.y=q.clientY;d.t=q.timeStamp}});
+// ---------- the phone itself is a second hand: tilted to a side it runs to that side, in the grass and in the air
+const tilt={on:false,base:0,n:0,v:0};
+function onTilt(e){if(e.gamma==null||e.beta==null)return;const D=Math.PI/180,b=e.beta*D,g=e.gamma*D,a=screen.orientation?.angle??window.orientation??0,x=a===90?Math.sin(b):a===270||a===-90?-Math.sin(b):a===180?-Math.cos(b)*Math.sin(g):Math.cos(b)*Math.sin(g),deg=Math.asin(clamp(x,-1,1))/D;tilt.on=true;
+  // whatever way it is held when the run begins is straight ahead
+  if(mode!=='run'){tilt.base+=(clamp(deg,-14,14)-tilt.base)*.08;tilt.v=0;return}const d=deg-tilt.base,m=Math.max(0,Math.abs(d)-2)/17;tilt.v+=(Math.sign(d)*Math.min(1,Math.pow(m,1.15))-tilt.v)*.45}
+let tiltAsked=false;async function askTilt(){const D=window.DeviceOrientationEvent;if(!touch||!D||tiltAsked)return;tiltAsked=true;try{if(D.requestPermission&&await D.requestPermission()!=='granted')return;addEventListener('deviceorientation',onTilt)}catch(e){}}
+for(const n of['pointerup','pointercancel'])addEventListener(n,e=>{if(e.pointerType==='mouse')mdown=false;else;if(drag&&drag.id===e.pointerId)drag=null});
 // where the mouse points, on the plane the rabbit moves in; and whether something is holding on
-function mouse(t){if(auto)return;let near=false;if(ptr){const f=course.frame(course.s(t+run.lead),F0);tmp.set(ptr.x/W*2-1,1-ptr.y/H*2,.5).unproject(cam).sub(cam.position);const dn=tmp.x*f.T[0]+tmp.y*f.T[1]+tmp.z*f.T[2],cn=cam.position.x*f.T[0]+cam.position.y*f.T[1]+cam.position.z*f.T[2];if(dn>1e-3){tmp.multiplyScalar(-cn/dn).add(cam.position);const x=tmp.x*f.R[0]+tmp.y*f.R[1]+tmp.z*f.R[2],y=tmp.x*f.U[0]+tmp.y*f.U[1]+tmp.z*f.U[2]-run.base;run.to(x,y);if(run.s){const p=run.pos(run.s,Math.max(t,run.s.t));near=Math.hypot(x-p[0],(y-FEET-p[1])*.8)<4.2}else near=true}}
-  run.hold=!!drag||mdown||space||held.size>0||near}
+function mouse(t){if(auto)return;let near=false;if(ptr){const f=course.frame(course.s(t+run.lead),F0);tmp.set(ptr.x/W*2-1,1-ptr.y/H*2,.5).unproject(cam).sub(cam.position);const dn=tmp.x*f.T[0]+tmp.y*f.T[1]+tmp.z*f.T[2],cn=cam.position.x*f.T[0]+cam.position.y*f.T[1]+cam.position.z*f.T[2];if(dn>1e-3){tmp.multiplyScalar(-cn/dn).add(cam.position);const x=tmp.x*f.R[0]+tmp.y*f.R[1]+tmp.z*f.R[2],y=tmp.x*f.U[0]+tmp.y*f.U[1]+tmp.z*f.U[2]-run.base;if(!mdown)run.to(x,y);if(run.s){const p=run.pos(run.s,Math.max(t,run.s.t));near=Math.hypot(x-p[0],(y-FEET-p[1])*.8)<4.2}else near=true}}
+  run.tilt=tilt.on?tilt.v:0;run.hold=!!drag||mdown||space||held.size>0||near}
 canvas.addEventListener('contextmenu',e=>e.preventDefault());document.addEventListener('touchmove',e=>{if(mode==='run')e.preventDefault()},{passive:false});
 const pad={};function pads(){const g=navigator.getGamepads?.()[0];if(!g)return;const b=i=>g.buttons[i]?.pressed?1:0,S=b(9),A=b(0)||b(7);let x=b(15)-b(14)||g.axes[0]||0,y=b(12)-b(13)||-(g.axes[1]||0);const m=Math.hypot(x,y);if(m<.25)x=y=0;
   if(run&&mode==='run'&&!auto){if(m>.25||pad.m>.25){run.kx=clamp(x*1.1,-1,1);ptr=null;if(m>.6&&(!(pad.m>.6)||x*pad.x+y*pad.y<.7*m*pad.m))swipe(x,y)}if(m>.6||A)held.set('ArrowUp',T);else if(pad.m>.6||pad.a)held.delete('ArrowUp');if(A&&!pad.a)beat();pad.m=m;pad.x=x;pad.y=y}
@@ -107,10 +119,10 @@ setLevel(level);$('#skip').onclick=skip;$('#own').onclick=pick;$('#file').onchan
 addEventListener('dragover',e=>e.preventDefault());addEventListener('drop',e=>{e.preventDefault();take(e.dataTransfer.files[0])});
 let noteTimer;function note(s,ms){clearTimeout(noteTimer);$('#note').textContent=s;$('#note').classList.toggle('on',!!s);if(ms)noteTimer=setTimeout(()=>note(''),ms)}
 // what to do is said once, just before it is needed, and not again after it has been done
-let hinted='';const HINT={dash:()=>touch?'Swipe toward the light':ptr?'Point at the light as it comes':'Press toward the light as it comes',hold:()=>touch?'Hold on in the stream':ptr?'Stay in the stream':'Hold the key in the stream',up:()=>'Follow the lights up',back:()=>'The needle goes back. Follow the voice'};
+let hinted='';const HINT={dash:()=>touch?'Swipe toward the light':ptr?'Point at the light as it comes':'Press toward the light as it comes',hold:()=>touch?'Hold on in the stream':ptr?'Stay in the stream':'Hold the key in the stream',up:()=>'Follow the lights up',tilt:()=>'Tilt the phone to run to the side',back:()=>'The needle goes back. Follow the voice'};
 function hint(k){if(k===hinted)return;hinted=k;const e=$('#hint');if(k)e.textContent=HINT[k]();e.classList.toggle('on',!!k)}
 let multN=1;function showMult(){const m=run?.mult||1,e=$('#mult');if(m===multN)return;const up=m>multN;multN=m;e.textContent=m>1?'×'+m:'';if(up){e.classList.remove('pop');void e.offsetWidth;e.classList.add('pop')}}
-function setLevel(n){level=clamp(n,0,2);store.set('level',level);for(const b of document.querySelectorAll('#speed button'))b.setAttribute('aria-pressed',+b.value===level);$('#level').textContent=['Calm: the main notes, and your light never goes out','Quick: the melody, in long chains','Wild: every syllable, and no mercy'][level];if(song)best()}
+function setLevel(n){level=clamp(n,0,2);store.set('level',level);for(const b of document.querySelectorAll('#speed button'))b.setAttribute('aria-pressed',+b.value===level);$('#level').textContent=['Calm: the main notes, and your light never goes out','Quick: the melody, in long chains','Wild: every syllable, and no mercy'][level];if(song){best();prep()}}
 for(const b of document.querySelectorAll('#speed button'))b.onclick=()=>setLevel(+b.value);
 
 // ---------- picture
@@ -133,7 +145,7 @@ const rnd=(a,b)=>a+Math.random()*(b-a);
 const calmBase=(t,r=.34)=>{let s=0;for(let i=-3;i<=3;i++)s+=course.base(t+i*r/3)*(4-Math.abs(i));return s/16};
 function frameRun(dt){
   // ---- time. Normally the song's own clock; when the light has gone out, the record is braked and turned back to the start of the phrase
-  if(rw){rw.a+=dt;const a=rw.a,B1=.75,B2=1.15;if(a<B1){T+=dt*(1-a/B1)*(1-a/B1)}else if(a<B1+B2){if(!rw.back){rw.back=true;rw.T=T;sound.play('spin',.55)}const u=(a-B1)/B2;T=lerp(rw.T,rw.ck,u*u*(3-2*u))}else{run.reset(rw.ck);run.dead=false;rw.n=rw.ck===lastCk?lastN+1:0;lastCk=rw.ck;lastN=rw.n;run.life=Math.min(1,(level===2?.5:.6)+.14*rw.n);run.mult=1;run.streak=0;run.lost++;run.sing=1;for(const f of course.flights)if(f.t>=rw.ck)f.low=0;if(auto)auto.done=new Set();T=rw.ck;rw=null;rwT=0;showMult();sound.start(T);skipT=true}}
+  if(rw){rw.a+=dt;const a=rw.a,B1=.75,B2=1.15;if(a<B1){T+=dt*(1-a/B1)*(1-a/B1)}else if(a<B1+B2){if(!rw.back){rw.back=true;rw.T=T;}const u=(a-B1)/B2;T=lerp(rw.T,rw.ck,u*u*(3-2*u))}else{run.reset(rw.ck);run.dead=false;rw.n=rw.ck===lastCk?lastN+1:0;lastCk=rw.ck;lastN=rw.n;run.life=Math.min(1,(level===2?.5:.6)+.14*rw.n);run.mult=1;run.streak=0;run.lost++;run.sing=1;for(const f of course.flights)if(f.t>=rw.ck)f.low=0;if(auto)auto.done=new Set();T=rw.ck;rw=null;rwT=0;showMult();sound.start(T);skipT=true}}
   const was=T;if(skipT)skipT=false;else if(!rw)T=sound.tick(dt);
   if(dw){const a=AT.land+dw.d;dw.d+=dt;cues(a,AT.land+dw.d);if(dw.d>DAWN)dw=null}const t=T;mouse(t);run.ev.length=0;if(rw)run.drift(t,dt);else{const span=clamp(t-was,0,.6),sub=clamp(Math.ceil(span*90-.2),1,40);for(let i=0;i<sub;i++){const q=t-span+span*(i+1)/sub;if(auto)auto.step(q,span/sub);run.update(q,Math.max(1e-4,span/sub))}}
   if(run.dead&&!rw){const ck=chart.checks.filter(c=>c<t-3.2).pop()??AGAIN;rw={a:0,ck};sound.brake(.75);post.fin.uniforms.uFlash.value=.25*soft}
@@ -143,7 +155,7 @@ function frameRun(dt){
   // each instrument has its own hold on the world
   let kE=0,sE=0,hE=0;{const k=since(E.kick,t);for(let i=0;i<3;i++){const q=E.kick[k-i];U.uKicks.value[i].set(q?t-q[0]:9,q?Math.min(1.15,q[1]*1.5)*(.62+.55*run.flowS)*soft:0)}if(k>=0)kE=E.kick[k][1]*Math.exp(-(t-E.kick[k][0])*8);const n=since(E.snare,t);if(n>=0){sE=E.snare[n][1]*Math.exp(-(t-E.snare[n][0])*8.5);U.uSnareN.value=n%997}const h=since(E.hat,t);if(h>=0)hE=E.hat[h][1]*Math.exp(-(t-E.hat[h][0])*17)}
   if(rw)kE=sE=hE=0;const level_=lerp(.5,1.2,bq.e);U.uLevel.value+=(level_*(.6+.5*run.flowS)-U.uLevel.value)*Math.min(1,dt*3);U.uSnare.value=sE*(.40+.60*run.flowS)*level_*soft;U.uHat.value+=(hE*(.4+.7*run.flowS)-U.uHat.value)*Math.min(1,dt*45);
-  U.uBass.value+=(bass-U.uBass.value)*Math.min(1,dt*(bass>U.uBass.value?40:9));U.uBeat.value=Math.max(kE,live?Math.exp(-bf*4.5)*.35:0);U.uFlow.value=run.flowS;U.uSpeed.value=clamp((v*K-34)/70,0,1.15);U.uSpin.value-=rw&&rw.back?-dt*22:dt*3.49;
+  U.uBass.value+=(bass-U.uBass.value)*Math.min(1,dt*(bass>U.uBass.value?40:9));U.uBeat.value=Math.max(kE,live?Math.exp(-bf*4.5)*.35:0);U.uFlow.value=run.flowS;U.uSpeed.value=clamp((v*K-40)/125,0,1.15);U.uSpin.value-=rw&&rw.back?-dt*22:dt*3.49;
   // a build holds its breath; the strike lets the light out over everything
   const bd=kind==='build'?clamp((t-tS)/(tE-tS),0,1):0,hush=glide('hush',bq.hush||kind==='build'&&t>tE-.42*B?1:0,bq.hush?3:9,dt);U.uBuild.value=bd;U.uDim.value=Math.min(1.5,smooth(0,1,run.dim)*.30+bd*bd*.40+hush*.95+(run.life<.3&&level?(.3-run.life)*1.8:0)+(rw?.5:0));
   const bar=Math.floor(bp/4);if(live&&bar!==lastBar){if(lastBar>=0){const nd=bar===sec.from&&(kind==='drop'||kind==='break')||bq.hit,ph4=(bar-sec.from)%4===0;if(nd||ph4)U.uDropW.value.set(4,(nd?(kind==='drop'?2.4:1.2):.4+.35*run.flowS)*soft)}lastBar=bar}U.uDropW.value.x+=dt*(260+U.uDropW.value.x*1.1);U.uDropW.value.y*=Math.exp(-dt*1.25);
@@ -160,23 +172,24 @@ function frameRun(dt){
   for(const e of run.ev){
     if(e.type==='catch'){const n=e.n,at=dirv(f,run.x,run.H+FEET,0,tmp3).clone();fx.burst(at,e.cl?1.5:1);if(run.liq>.5&&soft===1)post.fin.uniforms.uFlash.value=Math.max(post.fin.uniforms.uFlash.value,.16);ripple(s,run.x,.5+.4*Math.min(1,run.mult/3));camS.kick=Math.max(camS.kick||0,.35);U.uRecH.value=Math.max(U.uRecH.value,.45);if(touch)navigator.vibrate?.(8);
       // each light rings with its own syllable: you are heard singing it
-      sound.note(voiceNote(n.p),e.cl?.17:.12,clamp(n.x/9,-.6,.6));const lx=clamp(run.lat,-40,40)*.35;for(let i=0;i<8;i++){const a=rnd(0,6.28),q=rnd(4,14);fx.spark(at,dirv(f,Math.cos(a)*q+lx,Math.sin(a)*q,rnd(-3,3),tmp),rnd(.25,.5),rnd(.10,.22))}}
-    else if(e.type==='miss'){sound.play('mute',.22,rnd(.92,1.08))}
-    else if(e.type==='letgo')sound.play('mute',.2,.8);
-    else if(e.type==='dash'){learn.dash++;camS.sur=1;sound.play('dash',.20+.10*run.rush,rnd(.95,1.05)+.25*run.rush,clamp(run.x/9,-.5,.5));if(run.above<.6)strew(5,5,5)}
-    else if(e.type==='through'){learn.hold++;fx.burst(center,1.5);camS.sur=1.6;camS.push=.6;sound.play('pull',.28,1.1)}
-    else if(e.type==='lift'){camS.sur=2.4;camS.push=1;camS.fl=.5;if(soft===1)post.fin.uniforms.uFlash.value=.5;sound.play('leap',.4,.9);sound.play('pearl',.5,1.1);U.uBloom.value.set(s+4,0,1,0);fx.burst(center,1.9)}
-    else if(e.type==='up'){learn.up++;sound.play('drop',.3,1.3);U.uDropW.value.set(4,1.6*soft)}
-    else if(e.type==='whole'){fx.burst(center,1.8);U.uBloom.value.set(s+4,0,.9,0);U.uDropW.value.set(4,1.2*soft);camS.sur=2;camS.push=.7;sound.play('pearl',.42,1+.05*Math.min(8,e.k))}
-    else if(e.type==='mult'){showMult();U.uBloom.value.set(s+4,0,1,0);U.uDropW.value.set(4,(.5+.35*e.m)*soft);sound.play('pearl',.5,1+.12*e.m);camS.fl=Math.max(camS.fl,.3);learn.m=1}
+      const lx=clamp(run.lat,-40,40)*.35;for(let i=0;i<8;i++){const a=rnd(0,6.28),q=rnd(4,14);fx.spark(at,dirv(f,Math.cos(a)*q+lx,Math.sin(a)*q,rnd(-3,3),tmp),rnd(.25,.5),rnd(.10,.22))}}
+    else if(e.type==='miss'){}
+    else if(e.type==='gem'){camS.kick=Math.max(camS.kick||0,.10);const at=dirv(f,run.x,run.H+.9,0,tmp3).clone();for(let i=0;i<3;i++)fx.spark(at,dirv(f,rnd(-5,5),rnd(3,9),rnd(-2,4),tmp),rnd(.25,.4),rnd(.08,.16))}
+    else if(e.type==='ink'){camS.sur=.8}
+    else if(e.type==='dash'){learn.dash++;camS.sur=1;if(run.above<.6)strew(5,5,5)}
+    else if(e.type==='through'){learn.hold++;fx.burst(center,1.5);camS.sur=1.6;camS.push=.6;}
+    else if(e.type==='lift'){camS.sur=2.4;camS.push=1;camS.fl=.5;if(soft===1)post.fin.uniforms.uFlash.value=.5;U.uBloom.value.set(s+4,0,1,0);fx.burst(center,1.9)}
+    else if(e.type==='up'){learn.up++;U.uDropW.value.set(4,1.6*soft)}
+    else if(e.type==='whole'){fx.burst(center,1.8);U.uBloom.value.set(s+4,0,.9,0);U.uDropW.value.set(4,1.2*soft);camS.sur=2;camS.push=.7;}
+    else if(e.type==='mult'){showMult();U.uBloom.value.set(s+4,0,1,0);U.uDropW.value.set(4,(.5+.35*e.m)*soft);camS.fl=Math.max(camS.fl,.3);learn.m=1}
     else if(e.type==='break')showMult();
-    else if(e.type==='fly'){const p=clamp((e.f.e-e.f.t)/2,.3,1);camS.push=Math.max(camS.push||0,.5*p);if(e.f.gap)spin={t:0,d:run.lat<0?-1:1,n:run.rush>.5&&e.f.air>=3?1:.0001,L:Math.min(.95,(e.f.e-e.f.t)*.55)};sound.play('leap',.14+.16*p,rnd(.96,1.06));if(e.f.big)sound.hang(e.f.e-te,t);strew(8,6,8)}
-    else if(e.type==='land'){const k=e.k;strew(6+Math.round(14*k),8,7);st.landT=0;st.landK=k;camS.dv-=k*2.6;camS.kick=Math.max(camS.kick||0,.3*k);ripple(s,run.x,.5+k*.8);sound.play('land',.12+.24*Math.min(1.2,k));if(!e.small)ring(6+Math.round(8*k),4,13,4)}
+    else if(e.type==='fly'){const p=clamp((e.f.e-e.f.t)/2,.3,1);camS.push=Math.max(camS.push||0,.5*p);if(e.f.gap)spin={t:0,d:run.lat<0?-1:1,n:run.rush>.5&&e.f.air>=3?1:.0001,L:Math.min(.95,(e.f.e-e.f.t)*.55)};strew(8,6,8)}
+    else if(e.type==='land'){const k=e.k;strew(6+Math.round(14*k),8,7);st.landT=0;st.landK=k;camS.dv-=k*2.6;camS.kick=Math.max(camS.kick||0,.3*k);ripple(s,run.x,.5+k*.8);if(!e.small)ring(6+Math.round(8*k),4,13,4)}
     else if(e.type==='dead'){showMult()}}
-  sound.mix(run,t);sound.wind(U.uSpeed.value,run.aloft?1:0);
+  sound.mix(run,t);hud(dt);
   if(live&&kE>.5&&U.uKicks.value[0].x<dt*1.5&&!air)strew(4,5,5);
   // stride: long bounds, a little faster than two a second, tied to the beat
-  let rate=2.4;{let q=9;for(const m of[1,4/3,3/2,5/3,2,2/3,1/2,3]){const d=Math.abs(Math.log(m/B/2.42));if(d<q){q=d;rate=m/B}}}st.rate=rate;const p0=ph,aloft=run.aloft;if(rw)ph+=dt*rate*(rw.back?-1.6:Math.max(0,1-rw.a/.75));else if(!aloft){const want=bp*rate*B-.02;let d=want-ph;d-=Math.round(d);ph+=dt*rate+d*Math.min(1,dt*3)}
+  let rate=2.4;{let q=9;for(const m of[1,4/3,3/2,5/3,2,2/3,1/2,3]){const d=Math.abs(Math.log(m/B/(run.pace<.33?1.95:2.55)));if(d<q){q=d;rate=m/B}}}st.rate=rate;const p0=ph,aloft=run.aloft;if(rw)ph+=dt*rate*(rw.back?-1.6:Math.max(0,1-rw.a/.75));else if(!aloft){const want=bp*rate*B-.02;let d=want-ph;d-=Math.round(d);ph+=dt*rate+d*Math.min(1,dt*3)}
   if(!aloft&&liq<.3&&!rw)for(const q of[.95,.55])if(Math.floor(ph-q)>Math.floor(p0-q))strew(3,3.5,5);
   Object.assign(st,{R:f.R,U:f.U,T:f.T,x:run.x,h:hR,ph,speed:v*K*.55,vh:clamp(run.vh*.6,-26,26),air:aloft,lat:run.lat,liq:liq*.85,t:t+10,lope:0,off:null,airT:run.airT,lunge:(camS.surS=(camS.surS||0)+((camS.sur=(camS.sur||0)*Math.exp(-dt*3.2))*1.5-(camS.surS||0))*(1-Math.exp(-dt*16)))*(calm?.4:1),spin:spin&&spin.n>.5?-spin.d*6.28318*(1-(1-clamp(spin.t/spin.L,0,1))**2.2):0});if(spin&&(spin.t+=dt)>spin.L)spin=null;{const e=.6,bk=aloft?0:Math.atan(clamp((course.ground(s,run.x+e)-course.ground(s,run.x-e))/(2*e),-1.4,1.4));camS.bank=(camS.bank||0)+(bk-(camS.bank||0))*(1-Math.exp(-dt*13));st.bank=camS.bank}st.landT+=dt;if(dw&&dw.d<1.4){st.lope=smooth(1.3,.3,dw.d);st.landT=dw.d}
   {const g0=course.ground(s-1.4,run.x),g1=course.ground(s+1.4,run.x);st.slope=(g1-g0)/(2.8*K)}
@@ -194,23 +207,24 @@ function frameRun(dt){
   const cl=calm?.35:1,sp=U.uSpeed.value;camS.dv+=(-camS.dip*170-camS.dv*19)*dt;camS.dip+=camS.dv*dt;camS.kick=(camS.kick||0)*Math.exp(-dt*7);camS.push=(camS.push||0)*Math.exp(-dt*5);camS.fl*=Math.exp(-dt*2);camS.shk=(camS.shk||0)*Math.exp(-dt*9);
   const kk=glide('kk',camS.kick,20,dt),pu=glide('pu',camS.push,13,dt),A=air?air.e-air.t:0,uF=air?clamp((t-air.t)/A,0,1):0,big=glide('big',air&&!air.final?smooth(1.2,3.4,A):0,4.5,dt),fall=glide('fall',air?smooth(.42,.95,uF):0,6,dt),w=glide('w',wl,7,dt);
   {const n1=course.frame(Math.min(s+170,course.N-3),FA),b1=f.R[0]*n1.T[0]+f.R[1]*n1.T[1]+f.R[2]*n1.T[2];if(Math.abs(b1)>.10)camS.bend=-Math.sign(b1);glide('or',(camS.bend||1)*(1.3-q0*1.0)*cl*(1-end)*(1-w),2.0,dt)}
-  const upC=glide('upC',Math.max(0,run.y),3.6+.16*Math.abs(run.y-(camS.upC||0)),dt),hiC=smooth(5,15,upC),back=glide('back',lerp(8.6,11.4,q0)+.8*big+2.2*hiC*(run.onRoad?.3:1)-1.0*sp-.8*w,5,dt)+(pu*1.1-kk*.35)*cl,hC=lerp(4.7,6.0,q0)+1.3*big*fall-.9*big*(1-fall)*(air?1:0)-.6*w;
+  const upC=glide('upC',Math.max(0,run.y),3.6+.16*Math.abs(run.y-(camS.upC||0)),dt),hiC=smooth(5,15,upC),back=glide('back',lerp(7.0,9.6,q0)+2.2*run.pace+.8*big+2.2*hiC*(run.onRoad?.3:1)-1.0*sp-.8*w,5,dt)+(pu*1.1-kk*.35)*cl,hC=lerp(4.7,6.0,q0)+1.3*big*fall-.9*big*(1-fall)*(air?1:0)-.6*w;
   glide('x',run.x*lerp(lerp(.45,.84,q0),lerp(.62,.88,q0),hiC)*(1-.25*w),lerp(4.6,6.2,q0),dt);const sb=sc-back/K,g=course.frame(sb,F1),bs=calmBase(tc,air&&A<1.7?.24:.34)+upC*lerp(lerp(.55,.62,q0),.97,hiC);
   let ch=bs+glide('hC',hC,5,dt)+camS.dip*.5*cl+(run.aloft&&!air?0:0);{const m=Math.max(course.ground(sb,camS.x),course.ground(sb+4,camS.x),course.ground(sb-3,camS.x))+1.1,d=ch-m;ch=m+.5*(d+Math.sqrt(d*d+1.0));
     // no crest may come between the lens and the rabbit
     let nd=0;for(const u of[.35,.55,.72,.86]){const sq_=lerp(sb,s,u),g=course.ground(sq_,lerp(camS.x,run.x,u))+.7,H1=run.H+1.0;nd=Math.max(nd,(g-H1*u)/(1-u)-ch)}ch+=glide('los',Math.min(nd,10),8,dt)}
-  place(g,camS.x+camS.or+(camS.shk?Math.sin(t*90)*camS.shk*.12*cl:0),ch,cam.position);
+  {let ox=0,oy=0;const cx=camS.x+camS.or;for(const r of run.act||[]){const h=r.h(sb),e=cx-r.x;if(sb<r.s0-2||Math.abs(e)>r.w+2.5||ch>h+1.3||ch<h-r.w*1.5-2.5)continue;if(run.H>h-1.5)oy=Math.max(oy,h+1.5-ch);else ox=(e>=0?1:-1)*(r.w+2.8-Math.abs(e))}ch+=glide('oy',oy,oy>(camS.oy||0)?16:5,dt);camS.ox=glide('ox_',ox,9,dt)}
+  place(g,camS.x+camS.or+camS.ox+(camS.shk?Math.sin(t*90)*camS.shk*.12*cl:0),ch,cam.position);
   const la=lerp(.62,.46,q0),sa=course.s(tc+la),ga=calmBase(tc+la,.42)+upC*lerp(.42,.95,hiC)+glide('lk',run.tier||run.y>6?clamp(run.vh*.10,-3,5):0,4.5,dt);glide('ly',lerp(1.2,.2,q0)+1.6*big*(1-fall)*(air?1:0)+end*10,5,dt);place(course.frame(sa,F2),camS.x*.80+camS.or*.2,ga+camS.ly,tmp);const dir=new V3().subVectors(tmp,cam.position).normalize();
   // on a wall the world keeps its horizon, and it is the ground that stands up
   cam.up.set(lerp(g.U[0],f.U[0],.5),lerp(g.U[1],f.U[1],.5),lerp(g.U[2],f.U[2],.5)).normalize();if(w>.002)cam.up.lerp(tmp3.set(0,1,0),.60*w).normalize();glide('roll',(-clamp(run.lat,-30,30)*.0022)*cl,7,dt);cam.up.addScaledVector(tmp2.set(...f.R),camS.roll);
   cam.lookAt(tmp.copy(cam.position).add(dir.multiplyScalar(20)));
   // whatever happens, the rabbit stays in the picture
   {const hf=Math.tan(cam.fov*Math.PI/360);cam.updateMatrixWorld();cam.matrixWorldInverse.copy(cam.matrixWorld).invert();const q=dirv(f,run.x,hR+1.3,0,tmp2).applyMatrix4(cam.matrixWorldInverse);const an=Math.atan2(q.y,Math.max(.5,-q.z)),lo=-Math.atan(hf*lerp(.56,.50,q0)),hi=Math.atan(hf*.46);const e=an<lo?an-lo:an>hi?an-hi:0;glide('pit',e,7.5,dt);cam.rotateX(camS.pit);{const lx=Math.atan(hf*W/H*lerp(.62,.40,q0)),ax=Math.atan2(q.x,Math.max(.5,-q.z)),ey=ax>lx?lx-ax:ax<-lx?-lx-ax:0;glide('yw',ey,lerp(7,12,q0),dt);cam.rotateOnWorldAxis(tmp3.copy(cam.up).normalize(),camS.yw)}camS.dist=Math.max(3,-q.z)}
-  const fv=66+q0*15+(13*sp*(.5+.5*run.flowS)+5*w-6*bd*bd-6*hush+6*pu+2.5*kk+7*camS.fl+1.6*glide('kf',kE,24,dt)+8*run.rush+9*(camS.dsh=(camS.dsh||0)+((run.D&&run.liq>.4?run.pull:0)-(camS.dsh||0))*(1-Math.exp(-dt*14))))*cl-(rw&&rw.back?8:0);glide('fov',fv,8,dt);cam.fov=camS.fov;cam.near=.25;cam.far=6000;cam.updateProjectionMatrix();cam.updateMatrixWorld();cam.matrixWorldInverse.copy(cam.matrixWorld).invert();
+  const fv=59+11*run.pace+q0*15+(13*sp*(.5+.5*run.flowS)+5*w-6*bd*bd-6*hush+6*pu+2.5*kk+7*camS.fl+1.6*glide('kf',kE,24,dt)+8*run.rush+9*(camS.dsh=(camS.dsh||0)+((run.D&&run.liq>.4?run.pull:0)-(camS.dsh||0))*(1-Math.exp(-dt*14))))*cl-(rw&&rw.back?8:0);glide('fov',fv,8,dt);cam.fov=camS.fov;cam.near=.25;cam.far=6000;cam.updateProjectionMatrix();cam.updateMatrixWorld();cam.matrixWorldInverse.copy(cam.matrixWorld).invert();
 
   if(dw)handover(f,base);
   // ---- light
-  const flowV=dirv(f,0,0,rw?0:-v*K,new V3()).clone();for(const r of U.uRip.value)r.z+=dt;fx.begin();lights(t,s,f,base,dt);fx.showPipes(t,run.s,dt,[s-course.s(t),base-course.base(t),course.s(t)]);
+  const flowV=dirv(f,0,0,rw?0:-v*K,new V3()).clone();for(const r of U.uRip.value)r.z+=dt;fx.begin();lights(t,s,f,base,dt);gems(te);fx.showPipes(t,run.s,dt,[s-course.s(t),base-course.base(t),course.s(t),run.tier]);
   {const LF=.95,raw=[];for(const e of hist){const g=(shot-e.q)/LF;if(g>=1)break;raw.push({p:hp(e,new V3()),a:e.a,l:e.L,g})}const pts=[];const cr=(a,b,c,d,u)=>.5*((2*b)+(c-a)*u+(2*a-5*b+4*c-d)*u*u+(3*b-a-3*c+d)*u*u*u);for(let i=0;i<raw.length-1&&pts.length<70;i++){const a=raw[Math.max(0,i-1)],b=raw[i],c=raw[i+1],d=raw[Math.min(raw.length-1,i+2)],n=b.p.distanceTo(c.p)>.5?2:1;for(let k=0;k<n;k++){const u=k/n;pts.push({p:new V3(cr(a.p.x,b.p.x,c.p.x,d.p.x,u),cr(a.p.y,b.p.y,c.p.y,d.p.y,u),cr(a.p.z,b.p.z,c.p.z,d.p.z,u)),a:lerp(b.a,c.a,u),l:lerp(b.l,c.l,u),g:lerp(b.g,c.g,u)})}}
     const l0=pts[0]?.l||0,hs=glide('hs',liq>.2?1:0,liq>.2?26:9,dt);for(const q of pts){const d=l0-q.l;q.w=(.34+.86*smooth(0,9,d))*(1-.55*q.g);q.a*=smooth(.4,3.6,d)*hs}fx.setTrail(pts,cam)}
   if(liq>.03){const h0=rabbit.u.uPath.value[0];tmp.copy(h0).lerp(rabbit.u.uPath.value[1],.55);tmp.addScaledVector(tmp2.subVectors(cam.position,tmp).normalize(),.9);fx.dot(tmp,1.75+.5*Math.exp(-run.hitT*8),liq*.8,7,0,0)}rabbit.mesh.material.depthWrite=liq<.14;   // the burning head of the stream
@@ -221,17 +235,23 @@ function frameRun(dt){
   const wh=t>song.dur-.75?smooth(song.dur-.75,song.dur,t):0;if(dw){const g=smooth(.5,2.2,dw.d);fu.uBoost.value*=g;fu.uFlash.value=Math.max(fu.uFlash.value,Math.exp(-dw.d*5)*.5*soft);const bb=dw.S.bars;fu.uBars.value=bb>.001?bb:-.1}else fu.uBars.value=-.1;fu.uFadeC.value.setRGB(.80,.90,1.);fu.uFade.value=Math.max(wh,smooth(.7,0,shot-t0fade));
   {place(course.frame(sa,FA),0,ga+2,tmp).project(cam);fu.uC.value.x+=(clamp(tmp.x*.5+.5,.3,.7)-fu.uC.value.x)*Math.min(1,dt*6);fu.uC.value.y+=(clamp(tmp.y*.5+.5,.35,.72)-fu.uC.value.y)*Math.min(1,dt*6);const p=tmp.copy(rabbit.pos).addScaledVector(cam.up,.5);const dz=Math.max(2,-tmp2.copy(p).applyMatrix4(cam.matrixWorldInverse).z);p.project(cam);fu.uM.value.set(p.x*.5+.5,p.y*.5+.5);fu.uMR.value=2.3/(2*dz*Math.tan(cam.fov*Math.PI/360));
    const q=tmp.copy(cam.position).addScaledVector(U.uSun.value,1000);tmp2.copy(q).applyMatrix4(cam.matrixWorldInverse);q.project(cam);const vis=tmp2.z<0?smooth(1.7,.8,Math.max(Math.abs(q.x),Math.abs(q.y))):0;fu.uSunP.value.set(clamp(q.x*.5+.5,-.3,1.3),clamp(q.y*.5+.5,-.3,1.3));fu.uRay.value+=(vis*(.70+.45*U.uBeat.value+.4*run.flowS)-fu.uRay.value)*Math.min(1,dt*5)}
-  const nx=run.next(t),w0=nx?nx.t-t:9;hint(auto||dw?'':rwT<2.6&&run.lost===1&&!rw?'back':run.s&&learn.hold<1||nx&&nx.L&&w0<1.2&&learn.hold<1&&learn.dash>2?'hold':nx&&learn.up<1&&nx.P&&nx.q===0?'up':t<song.t0+16&&learn.dash<5&&w0<2.2?'dash':'');if(t>=song.dur+.05)finish()}
+  const nx=run.next(t),w0=nx?nx.t-t:9;hint(auto||dw?'':rwT<2.6&&run.lost===1&&!rw?'back':run.s&&learn.hold<1||nx&&nx.L&&w0<1.2&&learn.hold<1&&learn.dash>2?'hold':nx&&learn.up<1&&nx.P&&nx.q===0?'up':t<song.t0+16&&learn.dash<5&&w0<2.2?'dash':tilt.on&&t<song.t0+34&&run.gemN<12?'tilt':'');if(t>=song.dur+.05)finish()}
 let skipT=false,rwT=9,lastCk=null,lastN=0;
 // the voice, brought into the octave where a small bell can sing it
 const voiceNote=p=>{while(p<69)p+=12;while(p>86)p-=12;return p};
 
 // Every light already stands where it will be met, on the hills and along the arcs ahead: the tune can be read off the land long before it is sung.
 const AHEAD=3.3;
+function gems(te){const G=run.gems,P=new V3();let i=run.gi;while(i>0&&G[i-1].t>te-.12)i--;for(;i<G.length;i++){const g=G[i],w=g.t-te;if(w>2.1)break;if(g.st)continue;const s=course.s(g.t),fr=course.frame(s,FA);place(fr,g.x,(g.r?g.r.h(s)+.1:g.h)+.85+.12*Math.sin(te*3+g.i),P);const d=P.distanceTo(cam.position);fx.dot(P,.62*(1+clamp((d-20)*.012,0,1.1)),smooth(2.1,1.6,w),9,0,g.i*.37%1)}}
+// what has just been won stands beside the rabbit for a moment, as small as it can be read; the thin line under the score is the pace
+const el={pts:$('#pts'),pace:$('#pace'),gain:$('#gain')};let shown=0,hudP=-1,gA=0;
+function hud(dt){shown+=(run.points-shown)*(1-Math.exp(-dt*9));const n=Math.round(shown);if(n!==hud.n){hud.n=n;el.pts.textContent=n.toLocaleString('en')}const p=Math.round(run.pace*200)/200;if(p!==hudP){hudP=p;el.pace.style.transform=`scaleX(${p})`}
+  const on=run.gainT<.55&&run.gain>=6?1:0;gA+=(on-gA)*(1-Math.exp(-dt*(on?14:5)));if(gA>.01){tmp.copy(rabbit.pos).addScaledVector(cam.up,2.3).project(cam);const x=clamp((tmp.x*.5+.5)*W+26,12,W-90),y=clamp((.5-tmp.y*.5)*H-14,64,H-60);const g='+'+Math.round(run.gain);if(on&&g!==hud.g)el.gain.textContent=hud.g=g;el.gain.style.transform=`translate(${x.toFixed(1)}px,${(y-(1-gA)*14).toFixed(1)}px)`}el.gain.style.opacity=gA.toFixed(2)}
 function lights(t,s,f,base,dt){const P=new V3(),lit=U.uOrb.value,ld=run.lead;for(const o of lit)o.w=0;let li=0,k=0;const last=run.q[run.q.length-1]||run.D&&run.D.n;
+  if(run.s&&run.s.on&&t>=run.s.t)fx.dot(dirv(f,run.x,run.H+1.2,0,P),2.5,.9,10,run.s.in);
   for(let i=Math.max(0,run.ni-3);i<run.N.length;i++){const n=run.N[i],w=n.t-t;if(w>AHEAD)break;if(n.st===1||w<-.45)continue;const sn=course.s(n.t+ld),bn=course.base(n.t+ld),fr=course.frame(sn,FA),bob=.10*Math.sin(t*2.6+n.i*1.7),sd=n.i*.377%1;
     const put=(x,y,o)=>{place(fr,x,bn+y+FEET+bob,P);const d=P.distanceTo(cam.position),a=smooth(AHEAD,AHEAD-.5,w)*o;if(n.st===-1){fx.dot(P,3.0,.30*smooth(-.45,-.05,w)*o,0,0,sd);return}
-      const near=smooth(1.0,0,w),z=1+clamp((d-26)*.015,0,1.7),asked=n.cl_?1:0;fx.dot(P,(n.beat?3.0:3.5)*z*(1+.25*asked)*(1+.35*clamp((d-14)/40,0,1)),a,0,.15+.85*Math.max(near,asked),sd);if(d>30)fx.dot(P,d*.028,a*.60*smooth(30,64,d),5,.7,sd);
+      const near=smooth(1.0,0,w),z=1+clamp((d-26)*.015,0,1.7),asked=n.cl_?1:0;fx.dot(P,(n.beat?3.4:4.0)*z*(1+.18*asked)*(1+.35*clamp((d-14)/40,0,1)),a,0,.15+.85*Math.max(near,asked),sd);if(d>30)fx.dot(P,d*.028,a*.60*smooth(30,64,d),5,.7,sd);
       if(li<4&&w<1.8&&o>.5){lit[li].set(P.x,P.y,P.z,.46+.2*near);li++}
       // the one to ask for now: a ring closes on it and shuts at its moment
       if(o>.5&&!n.st&&!asked&&w<run.LV.reach&&w>-.05&&k<2&&(!last||n.t>last.t)){const u=clamp(w/run.LV.reach,0,1);k++;fx.dot(P,1.25+2.6*u,smooth(run.LV.reach,run.LV.reach-.14,w)*(k===1?.95:.4),6,.55)}
@@ -273,17 +293,17 @@ function handover(f,base){const c=dw.S.cam,m=(x=>x*x*x*(x*(x*6-15)+10))(clamp(dw
 
 let ready=false;
 function frame(dt){if(!ready)return;dt=clamp(dt,0,.1);let fl=true;if(['title','busy','load','cut','done'].includes(mode)){fl=frameRoom(dt);if(mode==='run')return}else if(mode==='run'){frameRun(dt);if(mode!=='run')return}else return;
-  if(window.__skip)return;const r=renderer,inRoom=mode!=='run'&&mode!=='pause';r.setRenderTarget(post.main);r.setClearColor(0,1);r.clear();const sc=inRoom?room.scene:scene,rs=dw&&!inRoom?hero:sc;if(inRoom)room.u.uForm.value.z=0;if(rabbit.root.parent!==rs)rs.add(rabbit.root);r.render(sc,cam);if(rs===hero){r.render(room.scene,ovCam);r.render(hero,cam)}flame.mesh.visible=fl;if(fl)r.render(over,cam);post.fin.uniforms.uT.value=(T*61)%97;post.render(null)}
+  if(window.__skip)return;const r=renderer,inRoom=mode!=='run'&&mode!=='pause';r.setRenderTarget(post.main);r.setClearColor(0,1);r.clear();const sc=inRoom?room.scene:scene,rs=dw&&!inRoom?hero:sc;if(inRoom)room.u.uForm.value.z=0;if(rabbit.root.parent!==rs)rs.add(rabbit.root);r.render(sc,cam);if(rs===hero){if(dw.d<2.35)r.render(room.scene,ovCam);r.render(hero,cam)}flame.mesh.visible=fl;if(fl)r.render(over,cam);post.fin.uniforms.uT.value=(T*61)%97;post.render(null)}
 
 // ---------- go
 async function boot(){size();const F=document.fonts?.load?.('400 40px Josefin').catch(()=>{});let done=0;const step=p=>{done+=p;$('#bar').style.transform=`scaleX(${Math.min(1,done)})`};const I=async(n,o)=>{const t=tex(await loadImage(BASE+n),o);step(.07);return t};
   const[ld,gs,ta,tb_,nh,ao,cr,ca,s]=await Promise.all([loadImage(BASE+'land.png').then(i=>(step(.08),landTex(i))),I('grass.jpg',{wrap:1,an:touch?4:8}),I('trees_rgb.jpg'),I('trees_a.jpg'),I('ground_nh.jpg',{wrap:1,an:touch?4:8}),I('ground_ao.jpg',{wrap:1,an:4}),I('clouds_rgb.jpg'),I('clouds_a.jpg'),loadFirst().then(x=>(step(.1),x)),rabbit.load(BASE).then(()=>step(.42))]);U.tT.value=ld;U.tGrs.value=gs;U.tTree.value=ta;U.tTreeA.value=tb_;U.tG.value=nh;U.tAO.value=ao;U.tCloud.value=cr;U.tCloudA.value=ca;await F;setSong(s);
   room.scene.add(rabbit.root);flame.size(touch?128:176,touch?416:576);flame.iters=touch?10:14;ready=true;ui('title');$('#load').remove();window.__ready=true;
   // compile the world's shaders while the title is on screen, so the first second of the run is smooth
-  if(!MANUAL)setTimeout(()=>{try{if(renderer.compileAsync)renderer.compileAsync(room.scene,cam).then(()=>renderer.compileAsync(scene,cam)).then(()=>setTimeout(()=>{warm();readySong(songs.first).catch(()=>{})},60)).catch(()=>{})}catch(e){}},300)}
+  if(!MANUAL)setTimeout(()=>{try{if(renderer.compileAsync)renderer.compileAsync(room.scene,cam).then(()=>renderer.compileAsync(scene,cam)).then(()=>prep(60)).catch(()=>{})}catch(e){}},300)}
 // everything the run needs goes to the graphics card once, unseen, so that the moment the record becomes the world does not stutter
-function warm(now){if(!now&&mode!=='title')return;const c=cam.clone();c.position.set(0,3,8);c.lookAt(0,0,-20);c.updateMatrixWorld();c.matrixWorldInverse.copy(c.matrixWorld).invert();U.uK.value=1;const F=U.uForm.value,x=F.x,z=F.z;U.uSr.value=40;U.uCr.value.set(...course.frame(40,F0).p);world.update(40);for(const p of fx.pipes)p.m.visible=true;for(const v of[[60,1],[1e6,0]]){F.x=v[0];F.z=v[1];renderer.setRenderTarget(room.sh);renderer.render(scene,c)}F.x=x;F.z=z;for(const p of fx.pipes)p.m.visible=false;
-  rabbit.root.visible=true;flame.update(1/60,0,c,rabbit,{back:new V3(0,0,1),up:new V3(0,1,0),ctr:rabbit.pos,liq:0,speed:10,lat:0,power:1,burst:0,clear:0});flame.mesh.visible=true;renderer.setRenderTarget(room.sh);renderer.render(over,c);flame.reset();rabbit.root.visible=false;U.uSr.value=course.s(START);world.update(U.uSr.value)}
+function warm(now){if(!now&&mode!=='title')return;const c=cam.clone();c.position.set(0,3,8);c.lookAt(0,0,-20);c.updateMatrixWorld();c.matrixWorldInverse.copy(c.matrixWorld).invert();U.uK.value=1;const F=U.uForm.value,x=F.x,z=F.z;U.uSr.value=40;U.uCr.value.set(...course.frame(40,F0).p);world.update(40);for(const p of fx.pipes)p.m.visible=true;for(const r of roads.L){r.m.visible=r.t.visible=true;r.t.geometry.setDrawRange(0,3)}for(const v of[[60,1],[1e6,0]]){F.x=v[0];F.z=v[1];renderer.setRenderTarget(room.sh);renderer.render(scene,c)}F.x=x;F.z=z;for(const p of fx.pipes)p.m.visible=false;roads.update(-1e6);
+  rabbit.root.visible=true;over.add(rabbit.root);flame.update(1/60,0,c,rabbit,{back:new V3(0,0,1),up:new V3(0,1,0),ctr:rabbit.pos,liq:0,speed:10,lat:0,power:1,burst:0,clear:0});flame.mesh.visible=true;renderer.setRenderTarget(room.sh);renderer.render(over,c);flame.reset();rabbit.root.visible=false;U.uSr.value=course.s(START);world.update(U.uSr.value)}
 boot().catch(e=>{console.error(e);const l=$('#load');if(l)l.innerHTML='<p>Something did not load. Refresh the page to try again.</p>'});
 if(!MANUAL)renderer.setAnimationLoop(now=>{const ms=now-last;last=now;pads();if(mode==='run')quality(ms);try{frame(ms/1000)}catch(e){if(!frame.said){frame.said=1;console.error(e)}}});
 window.__vr={frame,play,start,skip,get tr(){return tr},room,begin,get run(){return run},get T(){return T},get mode(){return mode},get course(){return course},get camS(){return camS},get chart(){return chart},setLevel,get rw(){return rw},get song(){return song},sound,flame,cam,ui,take,ownSong,setSong,get ptr(){return ptr},set ptr(v){ptr=v},finish,store,U,world,post,rabbit,pause,resume,calm};
