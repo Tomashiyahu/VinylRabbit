@@ -48,7 +48,7 @@ async function ownSong(ab,name,progress){const b=await decode(ab);const x=mono(b
 function setSong(s){song=s;course=new Course(s,planMoves(s));addPlatforms(s,course);world.setCourse(course);roads.build(course);U.uSr.value=0;
   {const m=s.title.match(/^(.+?)\s+[-–—]\s+(.+)$/);room.label(m?m[2]:s.title,s.by!=='Your song'?s.by:m?m[1]:'')}$('#track').textContent=s.title;$('#by').textContent=s.by;best();made='';prep()}
 const bkey=()=>song.id+'@'+LEVELS[level].name;
-function best(){const b=store.get('sear1',{})[bkey()];$('#best').textContent=b?`Best on ${LEVELS[level].name}: ${b}%`:''}
+function best(){const b=store.get('sear2',{})[bkey()];$('#best').textContent=b?`Best on ${LEVELS[level].name}: ${b}%`:''}
 
 // ---------- state
 let last=performance.now(),spin=null,mode='load',T=0,run=null,auto=null,tr=0,shot=0,hist=[],camS={x:0,h:0,dip:0,dv:0,fov:0,fl:0,look:0,roll:0},sunA=null,rip=0,lastBeat=-1,secKind='',secN=0,ph=0,lastBar=-1;
@@ -73,9 +73,9 @@ function skip(){if(mode==='cut'&&tr<AT.land-.2){sound.stop();flame.reset();tr=AT
 function pause(){if(mode!=='run')return;ui('pause');sound.pause();letGo()}
 function resume(){if(mode!=='pause')return;ui('run');sound.resume()}
 function home(){sound.stop();sound.ctx?.resume();ui('title');cut.t0=shot;cut.fill=cut.busy=0;flame.reset();best();prep(900)}
-function finish(){ui('done');resT=run.share;cut.t0=shot;cut.fill=cut.busy=0;sound.crackle(.35);const a=Math.round(run.share*100),B=store.get('sear1',{}),old=B[bkey()]||0;if(a>old&&!auto){B[bkey()]=a;store.set('sear1',B)}
+function finish(){ui('done');resT=run.share;cut.t0=shot;cut.fill=cut.busy=0;sound.crackle(.35);const a=Math.round(run.share*100),B=store.get('sear2',{}),old=B[bkey()]||0;if(a>old&&!auto){B[bkey()]=a;store.set('sear2',B)}
   const up=level<2&&a>=88&&!run.lost;$('#acc').textContent=a+'%';$('#d-line').textContent=(a>=99.5?`Every light of ${song.title}.`:a>=88?`You flew ${song.title} almost whole.`:a>=70?'Most of the song was yours.':a>=45?'You have half of it. The rest is still up there.':'Dive into the burned light, and stay in it.')+(up?` Now try it at ${LEVELS[level+1].name}.`:'');
-  $('#d-more').textContent=`${Math.round(run.points).toLocaleString('en')} points, ${run.cnt&&run.cnt.bounce||0} pulses of the sun, ${run.cnt&&run.cnt.up||0} islands, ${run.gemN} diamonds`;sound.stop();sound.wind(0,0)}
+  $('#d-more').textContent=`${Math.round(run.points).toLocaleString('en')} points, ${run.got||0} leaps on the beat, ${run.cnt&&run.cnt.up||0} islands, ${run.gemN} diamonds`;sound.stop();sound.wind(0,0)}
 
 // ---------- hands
 // A finger swipes toward the next light, and stays down to hold on to a stream; between lights it simply leads the rabbit. The mouse points, its button takes the light on the beat.
@@ -91,7 +91,7 @@ addEventListener('keyup',e=>{if(run&&LK[e.code]!==undefined&&!auto)run.untap(LK[
 const mpp=()=>2*Math.tan(cam.fov*Math.PI/360)*(camS.dist||9)/H;
 // Two hands. The bottom of the picture is four strings for the hand that plays. All the rest is for the hand that moves: sideways it leads the rabbit as far as it has gone itself,
 // a flick up is a jump, a flick down a dive; and a flick up that stays up is flight, higher the higher the hand is held
-let kb=false;const FL=()=>Math.max(26,Math.min(W,H)*.05),GAIN=()=>18/clamp(W*.55,210,560),taps=new Map();
+let kb=false;const FL=()=>Math.max(26,Math.min(W,H)*.05),GAIN=()=>22/clamp(W*.55,210,560),taps=new Map();
 const strip=()=>{if(W<H){const h=Math.max(116,H*.21);return{x:0,y:H-h,w:W,h}}if(touch){const h=Math.max(108,H*.38);return{x:0,y:H-h,w:W*.46,h}}const w=Math.min(440,W*.5),h=Math.max(88,H*.16);return{x:(W-w)/2,y:H-h,w,h}};
 const laneAt=()=>-1;
 canvas.addEventListener('pointerdown',e=>{if(mode!=='run'||auto)return;e.preventDefault();const l=laneAt(e.clientX,e.clientY);if(l>=0){taps.set(e.pointerId,l);run.tap(l);learn.tap++;return}if(drag)return;try{canvas.setPointerCapture(e.pointerId)}catch(_){}kb=false;drag={id:e.pointerId,x0:e.clientX,rx:run.tx??run.x,by:e.clientY,S:[[performance.now(),e.clientX,e.clientY]],u:1,d:1};run.grip(true);run.aim(drag.rx)});
@@ -125,10 +125,10 @@ setLevel(level);$('#skip').onclick=skip;$('#own').onclick=pick;$('#file').onchan
 addEventListener('dragover',e=>e.preventDefault());addEventListener('drop',e=>{e.preventDefault();take(e.dataTransfer.files[0])});
 let noteTimer;function note(s,ms){clearTimeout(noteTimer);$('#note').textContent=s;$('#note').classList.toggle('on',!!s);if(ms)noteTimer=setTimeout(()=>note(''),ms)}
 // what to do is said once, just before it is needed, and not again after it has been done
-let hinted='';const HINT={steer:()=>touch?'Slide to steer':'Drag, or use the arrows, to steer',in:()=>touch?'Flick down on the light, and keep your finger there':'Press the down arrow on the light, and hold',jump:()=>'Flick up: leap to the light above',fly:()=>touch?'Keep your finger up to fly on':'Hold the up arrow to fly on',dive:()=>''};
+let hinted='';const HINT={steer:()=>touch?'Slide to steer':'Drag, or use the arrows, to steer',in:()=>touch?'Flick down on the light, and keep your finger there':'Press the down arrow on the light, and hold',jump:()=>'Flick up as the light ends',fly:()=>touch?'Keep your finger up to fly on':'Hold the up arrow to fly on',dive:()=>''};
 function hint(k){if(k===hinted)return;hinted=k;const e=$('#hint');if(k)e.textContent=HINT[k]();e.classList.toggle('on',!!k)}
 let multN=1;function showMult(){const m=run?.mult||1,e=$('#mult');if(m===multN)return;const up=m>multN;multN=m;e.textContent=m>1?'×'+m:'';if(up){e.classList.remove('pop');void e.offsetWidth;e.classList.add('pop')}}
-function setLevel(n){level=clamp(n,0,2);store.set('level',level);for(const b of document.querySelectorAll('#speed button'))b.setAttribute('aria-pressed',+b.value===level);$('#level').textContent=['Calm: wide light','Quick: the light as the song pours it','Extreme: narrow light, and every pulse throws you clear'][level];if(song){best();prep()}}
+function setLevel(n){level=clamp(n,0,2);store.set('level',level);for(const b of document.querySelectorAll('#speed button'))b.setAttribute('aria-pressed',+b.value===level);$('#level').textContent=['Calm: wide light, wide ways through it','Quick: the light as the song pours it','Extreme: narrow ways through the light'][level];if(song){best();prep()}}
 for(const b of document.querySelectorAll('#speed button'))b.onclick=()=>setLevel(+b.value);
 
 // ---------- picture
