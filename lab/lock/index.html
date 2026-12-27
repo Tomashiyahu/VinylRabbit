@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Vinyl Rabbit: locked light</title>
+<meta name="claude:search" content="Vinyl Rabbit, a fast, cinematic music run in the browser. In a dark wooden room a record floats; light fills its grooves, a white rabbit leaps onto it and turns into light, and the record grows into the world of the run. The rabbit races over grass mountains high above a sea of cloud, through lavender hills, green meadows, cherry blossom, dunes, snow, golden autumn and a glowing night under northern lights that change with the song. Lights hang above the way, one at a time, each on a note of the song. Draw a line into a light, with a finger or the mouse, and the rabbit turns to liquid and is sucked in along the very line you drew; for half a beat it is held, then thrown the way your hand points. From there it flies on its own weight, and where that flight goes decides whether the next light can be reached. The better you throw, the faster it runs, up to 88 metres above the way. In the air it can be steered by tilting the phone.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<script type="importmap">{"imports":{"three":"./lib/three.module.min.js"}}</script>
+<style>
+@font-face{font-family:Josefin;font-weight:300;src:url(assets/josefin-300.woff2) format("woff2")}
+@font-face{font-family:Josefin;font-weight:400;src:url(assets/josefin-400.woff2) format("woff2")}
+:root{--ink:#eef5ff;--dim:rgba(214,230,255,.72);--line:rgba(206,226,255,.34);--warm:#ffd9ac;--pt:env(safe-area-inset-top,0px);--pb:env(safe-area-inset-bottom,0px);--pl:env(safe-area-inset-left,0px);--pr:env(safe-area-inset-right,0px)}
+*{box-sizing:border-box;margin:0}html,body{height:100%;overflow:hidden;background:#050609;color:var(--ink);font:400 17px/1.45 Josefin,"Avenir Next",Futura,system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}button:focus-visible{outline:2px solid #fff;outline-offset:5px;border-radius:4px}
+[hidden]{display:none!important}
+#load{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:22px;background:#050609;z-index:9;text-align:center;padding:24px}#load i{display:block;width:min(240px,60vw);height:1px;background:rgba(255,255,255,.16)}#bar{display:block;height:1px;background:var(--warm);transform:scaleX(0);transform-origin:left;transition:transform .4s}
+.panel{position:fixed;inset:0;display:none;pointer-events:none}
+.panel>*{pointer-events:auto}
+/* title */
+[data-mode=title] #title,[data-mode=busy] #title{display:flex}#title{flex-direction:column;justify-content:space-between;padding:calc(30px + var(--pt)) calc(36px + var(--pr)) calc(30px + var(--pb)) calc(36px + var(--pl))}
+h1{font-weight:300;font-size:clamp(40px,7.2vw,92px);line-height:.92;letter-spacing:-.01em;color:#fff3e2;text-shadow:0 2px 40px rgba(0,0,0,.6)}
+#foot{display:flex;align-items:flex-end;justify-content:space-between;gap:28px;flex-wrap:wrap}
+#song{max-width:22em}#track{font-size:24px;line-height:1.2;color:#fff3e2}#by,#best{color:rgba(255,226,196,.74);font-size:16px}
+#acts{display:flex;align-items:center;gap:26px;flex-wrap:wrap}
+.go{font-size:23px;line-height:1;padding:20px 40px 16px;border-radius:99px;background:#fff0dc;color:#20130a;transition:background .2s,transform .2s}.go:hover{background:#fff}.go:active{transform:scale(.97)}
+.txt{padding:12px 2px 8px;border-bottom:1px solid var(--line)}.txt:hover{border-color:#fff}
+[data-mode=busy] #acts{opacity:.35;pointer-events:none}
+#speed{flex-basis:100%;order:-1;display:flex;align-items:center;gap:6px;color:rgba(255,226,196,.86)}#speed button{min-width:58px;min-height:44px;padding:10px 12px 6px;font-size:21px;line-height:1;border-radius:99px;border:1px solid transparent;opacity:.62;transition:opacity .2s,border-color .2s}#speed button:hover{opacity:1}#speed button[aria-pressed=true]{opacity:1;border-color:rgba(255,240,220,.62);color:#fff3e2}#level{margin-left:12px;max-width:17em;font-size:17px;line-height:1.25;padding-top:3px}[data-mode=busy] #speed{opacity:.35;pointer-events:none}
+/* the opening */
+#skip{position:fixed;right:calc(22px + var(--pr));bottom:calc(20px + var(--pb));min-height:48px;padding:14px 16px 8px;color:#fff3e2;opacity:0;pointer-events:none;transition:opacity .15s;z-index:3;text-shadow:0 0 18px #000,0 0 6px #000}[data-mode=cut] #skip{opacity:.78;pointer-events:auto;transition:opacity .6s 1.2s}#skip:hover{opacity:1}
+/* in the run */
+#mult{font-size:20px;line-height:1;color:#dffcff;opacity:.85}#mult.pop{animation:pop .5s cubic-bezier(.2,.8,.2,1)}@keyframes pop{from{transform:scale(1.7);opacity:.2}}
+#score{position:absolute;left:calc(22px + var(--pl));top:calc(20px + var(--pt));color:#fff;text-shadow:0 0 18px rgba(4,30,60,.7),0 1px 5px rgba(4,20,44,.55)}#score div{display:flex;align-items:baseline;gap:10px}#pts{font-size:30px;font-weight:300;line-height:1;font-variant-numeric:tabular-nums}#score i{display:block;width:92px;height:2px;margin-top:9px;background:rgba(255,255,255,.26);border-radius:2px;overflow:hidden}#pace{display:block;height:100%;background:#c9fbff;transform:scaleX(0);transform-origin:left}
+#gain{position:absolute;left:0;top:0;font-size:22px;font-weight:300;line-height:1;color:#f2ffff;font-variant-numeric:tabular-nums;opacity:0;will-change:transform,opacity;text-shadow:0 0 14px rgba(4,40,70,.8),0 1px 4px rgba(4,20,44,.6)}
+#d-more{font-size:17px;line-height:1.4;max-width:24em;color:rgba(255,226,196,.86)}
+[data-mode=run] #hud,[data-mode=pause] #hud{display:block}#hud{pointer-events:none}#pauseb{position:absolute;right:calc(14px + var(--pr));top:calc(14px + var(--pt));width:52px;height:52px;display:grid;place-items:center;pointer-events:auto}#pauseb::before{content:"";width:11px;height:16px;border:solid #fff;border-width:0 1.5px;opacity:.45;transition:opacity .2s}#pauseb:hover::before,#pauseb:focus-visible::before{opacity:1}
+#nums{display:flex;flex-direction:column;gap:2px}#hint{position:absolute;left:16px;right:16px;bottom:calc(9% + var(--pb));text-align:center;font-size:22px;opacity:0;transition:opacity .7s;text-shadow:0 1px 16px rgba(4,14,44,.95),0 0 44px rgba(4,14,44,.9)}#hint.on{opacity:1}
+/* pause and results */
+[data-mode=pause] #pause,[data-mode=done] #done{display:grid}#pause{place-content:center;justify-items:center;gap:18px;text-align:center;padding:24px;background:rgba(4,10,28,.56);z-index:3}
+/* back in the room: the record keeps the light you caught */
+#done{align-content:center;justify-items:start;gap:14px;padding:24px calc(24px + var(--pr)) 24px calc(7vw + var(--pl));z-index:3;color:#fff3e2;text-shadow:0 0 26px rgba(0,0,0,.9),0 0 6px rgba(0,0,0,.6)}
+#acc{font-size:clamp(76px,12vw,150px);font-weight:300;line-height:.9;letter-spacing:-.02em;margin-left:-.04em}#d-line{font-size:22px;line-height:1.35;max-width:17em}#d-acts{display:flex;align-items:center;gap:28px;margin-top:18px;flex-wrap:wrap}.go{text-shadow:none}[data-mode=done] #done>*{animation:up .9s 1s both cubic-bezier(.2,.7,.2,1)}@keyframes up{from{opacity:0;transform:translateY(14px)}}
+#note{position:fixed;left:24px;right:24px;top:calc(26px + var(--pt));text-align:center;opacity:0;transition:opacity .3s;pointer-events:none;color:#fff3e2;z-index:4;text-shadow:0 0 20px #000}#note.on{opacity:1}
+@media (max-width:640px) and (max-aspect-ratio:1/1){#title{padding-left:calc(24px + var(--pl));padding-right:calc(24px + var(--pr))}h1{font-size:clamp(52px,17vw,84px)}#foot{flex-direction:column;align-items:stretch;gap:20px}#acts{justify-content:space-between;gap:18px}#acts .go{order:-1;width:100%;padding:21px 0 17px}}
+@media (orientation:landscape){#hint{left:calc(4.5vw + var(--pl));right:auto;bottom:calc(8% + var(--pb));font-size:24px}}
+@media (max-aspect-ratio:1/1){#done{align-content:end;padding:24px calc(24px + var(--pr)) calc(26px + var(--pb)) calc(24px + var(--pl));justify-items:stretch}#d-line{max-width:none}#d-acts{flex-direction:column;gap:12px;margin-top:10px}#d-acts .go{width:100%;padding:21px 0 17px}}
+@media (max-aspect-ratio:1/1){#d-more{max-width:none}}
+@media (max-width:640px) and (max-aspect-ratio:1/1){#speed{flex-basis:auto;flex-wrap:wrap}#level{flex-basis:100%;margin:0 0 2px 2px;max-width:none;font-size:16px}#foot{flex-wrap:nowrap;gap:16px}}
+@media (max-height:360px){#level{display:none}}
+@media (max-height:470px){#foot{gap:10px 24px}#level{font-size:15px;max-width:13em}#d-more{font-size:15px}#speed{gap:0}#speed button{min-width:46px;min-height:40px;padding:8px 8px 4px}h1{font-size:46px}#title{padding-top:calc(18px + var(--pt));padding-bottom:calc(16px + var(--pb))}#done{gap:9px}#acc{font-size:64px}#d-line{font-size:18px}#d-acts{margin-top:6px}#track{font-size:20px}}
+@media (prefers-reduced-motion:reduce){[data-mode=done] #done>*{animation:none}}
+</style>
+</head>
+<body data-mode="load">
+<canvas id="c" aria-label="Vinyl Rabbit game"></canvas>
+<main id="title" class="panel">
+  <h1>Vinyl<br>Rabbit</h1>
+  <div id="foot">
+    <div id="song"><p id="track"></p><p id="by"></p><p id="best"></p></div>
+    <div id="acts"><button id="back" class="txt" hidden>Back to First Light</button><button id="own" class="txt">Put on your own song</button><button id="play" class="go">Play</button></div>
+    <div id="speed" role="group" aria-label="Speed"><button value="0">33</button><button value="1">45</button><button value="2">78</button><p id="level"></p></div>
+  </div>
+</main>
+<button id="skip">Skip</button>
+<section id="hud" class="panel"><div id="score" aria-hidden="true"><div><span id="pts">0</span><span id="mult"></span></div><i><span id="pace"></span></i></div><span id="gain" aria-hidden="true"></span>
+  <button id="pauseb" aria-label="Pause"></button>
+  <p id="hint"></p>
+</section>
+<section id="pause" class="panel"><button id="resume" class="go">Resume</button><button id="home" class="txt">Leave the run</button></section>
+<section id="done" class="panel">
+  <p id="acc"></p>
+  <p id="d-line"></p><p id="d-more"></p>
+  <div id="d-acts"><button id="again2" class="go">Run again</button><button id="home2" class="txt">Back to the record</button></div>
+</section>
+<p id="note" role="status"></p>
+<input id="file" type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac" hidden>
+<div id="load"><p>Setting the record</p><i><span id="bar"></span></i></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
