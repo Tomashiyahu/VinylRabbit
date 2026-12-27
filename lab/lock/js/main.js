@@ -120,7 +120,7 @@ let noteTimer;function note(s,ms){clearTimeout(noteTimer);$('#note').textContent
 let hinted='';const HINT={draw:()=>'Draw through the lights',let:()=>'Let go to fly',gold:()=>'The golden one lifts you higher',edge:()=>'Draw before the land ends'};
 function hint(k){if(k===hinted)return;hinted=k;const e=$('#hint');if(k)e.textContent=HINT[k]();e.classList.toggle('on',!!k)}
 let multN=1;function showMult(){const m=run?.mult||1,e=$('#mult');if(m===multN)return;const up=m>multN;multN=m;e.textContent=m>1?'×'+m:'';if(up){e.classList.remove('pop');void e.offsetWidth;e.classList.add('pop')}}
-function setLevel(n){level=clamp(n,0,2);store.set('level',level);for(const b of document.querySelectorAll('#speed button'))b.setAttribute('aria-pressed',+b.value===level);$('#level').textContent=['Calm: long flights, and your light never goes out','Quick: a light every bar, and every throw counts','Extreme: short flights and small lights'][level];if(song){best();prep()}}
+function setLevel(n){level=clamp(n,0,2);store.set('level',level);for(const b of document.querySelectorAll('#speed button'))b.setAttribute('aria-pressed',+b.value===level);$('#level').textContent=['Calm: fewer lights, and a long line to draw with','Quick: a figure for every phrase','Extreme: more lights, less line, no time'][level];if(song){best();prep()}}
 for(const b of document.querySelectorAll('#speed button'))b.onclick=()=>setLevel(+b.value);
 
 // ---------- picture
