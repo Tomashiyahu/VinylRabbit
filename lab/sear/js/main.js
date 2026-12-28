@@ -48,7 +48,7 @@ async function ownSong(ab,name,progress){const b=await decode(ab);const x=mono(b
 function setSong(s){song=s;course=new Course(s,planMoves(s));addPlatforms(s,course);world.setCourse(course);roads.build(course);U.uSr.value=0;
   {const m=s.title.match(/^(.+?)\s+[-–—]\s+(.+)$/);room.label(m?m[2]:s.title,s.by!=='Your song'?s.by:m?m[1]:'')}$('#track').textContent=s.title;$('#by').textContent=s.by;best();made='';prep()}
 const bkey=()=>song.id+'@'+LEVELS[level].name;
-function best(){const b=store.get('sear2',{})[bkey()];$('#best').textContent=b?`Best on ${LEVELS[level].name}: ${b}%`:''}
+function best(){const b=store.get('sear3',{})[bkey()];$('#best').textContent=b?`Best on ${LEVELS[level].name}: ${b}%`:''}
 
 // ---------- state
 let last=performance.now(),spin=null,mode='load',T=0,run=null,auto=null,tr=0,shot=0,hist=[],camS={x:0,h:0,dip:0,dv:0,fov:0,fl:0,look:0,roll:0},sunA=null,rip=0,lastBeat=-1,secKind='',secN=0,ph=0,lastBar=-1;
@@ -63,7 +63,7 @@ function begin(){if(made===want()){fresh();return}chart=makeChart(song,course,{a
 let prepT=0;function prep(ms=350){clearTimeout(prepT);prepT=setTimeout(()=>{if(mode!=='title'||!ready||!song)return;try{begin();warm();if(!MANUAL&&!sound.ctx)readySong(songs.first).catch(()=>{});if(!MANUAL)bench()}catch(e){console.error(e)}},ms)}
 function bench(){const g=renderer.getContext(),px=new Uint8Array(4),c=cam.clone(),go=()=>{renderer.setRenderTarget(post.main);renderer.render(scene,c);g.readPixels(0,0,1,1,g.RGBA,g.HALF_FLOAT,new Uint16Array(4));g.finish();g.getError()};c.position.set(0,6,10);c.lookAt(0,3,-30);c.updateMatrixWorld();c.matrixWorldInverse.copy(c.matrixWorld).invert();U.uSr.value=course.s(8);U.uCr.value.set(...course.frame(U.uSr.value,F0).p);U.uK.value=1;world.update(U.uSr.value);roads.update(U.uSr.value);go();const t=performance.now();for(let i=0;i<3;i++)go();const ms=(performance.now()-t)/3;renderer.setRenderTarget(null);if(ms>9&&!bench.done){bench.done=true;q=clamp(Math.sqrt(9/ms),.5,1)*Math.min(1,qMax);if(ms>16)world.thin(.75);size()}}
 let chart=null;
-function fresh(){course.flights.forEach(f=>f.low=0);run=new Run(course,chart);run.wAll=chart.total;T=AGAIN;run.t=T;dw=null;auto=Q.has('auto')?new Auto(run,JSON.parse(Q.get('auto')||'{}')):null;hist=[];fx.sparks=[];fx.bursts=[];fx.dusts=[];camS={dip:0,dv:0,fl:0};U.uRecF.value=U.uRecH.value=0;U.uBloom.value.set(0,9,0,0);sunA=null;lastBeat=-1;lastBar=-1;secKind='';secN=0;drag=null;rw=null;held.clear();learn={in:0,fly:0,dive:0,jump:0,steer:0};flame.reset();for(const r of U.uRip.value)r.z=9;mood.go(moodOf('intro',course.landAt(0)),1);st.landT=9;st.poseW=0;ph=0;showMult()}
+function fresh(){course.flights.forEach(f=>f.low=0);run=new Run(course,chart);run.wAll=chart.total;T=AGAIN;run.t=T;dw=null;auto=Q.has('auto')?new Auto(run,JSON.parse(Q.get('auto')||'{}')):null;hist=[];fx.sparks=[];fx.bursts=[];fx.dusts=[];camS={dip:0,dv:0,fl:0};U.uRecF.value=U.uRecH.value=0;U.uBloom.value.set(0,9,0,0);sunA=null;lastBeat=-1;lastBar=-1;secKind='';secN=0;drag=null;rw=null;held.clear();learn={in:0,fly:0,dive:0,jump:0,steer:0,wall:0,kick:0};flame.reset();for(const r of U.uRip.value)r.z=9;mood.go(moodOf('intro',course.landAt(0)),1);st.landT=9;st.poseW=0;ph=0;showMult()}
 async function play(){if(mode==='busy')return;const from=mode;askTilt();clearTimeout(prepT);sound.ensure();sound.ctx.resume?.();if(!song.parts){ui('busy');cut.load=.3;try{await readySong(song)}catch(e){console.error(e);ui(from);note('The song did not load. Check the connection and press Play again.',4000);return}}
   sound.load(song.parts||{bed:null},song.trim||0);begin();if(from==='title'){tr=0;steps=[];cut.f0=cut.fill||0;cut.b0=cut.busy||0;cut.fill=cut.busy=0;sound.crackle(.5);ui('cut')}else start()}
 // from the scene, the run begins at the very moment of the landing; the scene is then drawn around it until nothing of it is left
@@ -73,14 +73,14 @@ function skip(){if(mode==='cut'&&tr<AT.land-.2){sound.stop();flame.reset();tr=AT
 function pause(){if(mode!=='run')return;ui('pause');sound.pause();letGo()}
 function resume(){if(mode!=='pause')return;ui('run');sound.resume()}
 function home(){sound.stop();sound.ctx?.resume();ui('title');cut.t0=shot;cut.fill=cut.busy=0;flame.reset();best();prep(900)}
-function finish(){ui('done');resT=run.share;cut.t0=shot;cut.fill=cut.busy=0;sound.crackle(.35);const a=Math.round(run.share*100),B=store.get('sear2',{}),old=B[bkey()]||0;if(a>old&&!auto){B[bkey()]=a;store.set('sear2',B)}
+function finish(){ui('done');resT=run.share;cut.t0=shot;cut.fill=cut.busy=0;sound.crackle(.35);const a=Math.round(run.share*100),B=store.get('sear3',{}),old=B[bkey()]||0;if(a>old&&!auto){B[bkey()]=a;store.set('sear3',B)}
   const up=level<2&&a>=88&&!run.lost;$('#acc').textContent=a+'%';$('#d-line').textContent=(a>=99.5?`Every light of ${song.title}.`:a>=88?`You flew ${song.title} almost whole.`:a>=70?'Most of the song was yours.':a>=45?'You have half of it. The rest is still up there.':'Dive into the burned light, and stay in it.')+(up?` Now try it at ${LEVELS[level+1].name}.`:'');
   $('#d-more').textContent=`${Math.round(run.points).toLocaleString('en')} points, ${run.got||0} leaps on the beat, ${run.cnt&&run.cnt.up||0} islands, ${run.gemN} diamonds`;sound.stop();sound.wind(0,0)}
 
 // ---------- hands
 // A finger swipes toward the next light, and stays down to hold on to a stream; between lights it simply leads the rabbit. The mouse points, its button takes the light on the beat.
 // Arrows are swipes, two together a slanted one; Space takes the light on the beat
-const LK={KeyA:0,KeyS:1,KeyD:2,KeyF:3,KeyH:0,KeyJ:1,KeyK:2,KeyL:3},KEYS={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,1],ArrowDown:[0,-1]},held=new Map();let drag=null,ptr=null,mdown=false,space=false,learn={in:0,fly:0,dive:0,jump:0,steer:0};
+const LK={KeyA:0,KeyS:1,KeyD:2,KeyF:3,KeyH:0,KeyJ:1,KeyK:2,KeyL:3},KEYS={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,1],ArrowDown:[0,-1]},held=new Map();let drag=null,ptr=null,mdown=false,space=false,learn={in:0,fly:0,dive:0,jump:0,steer:0,wall:0,kick:0};
 const lean=()=>{let x=0,y=0;for(const k of held.keys()){x+=KEYS[k][0];y+=KEYS[k][1]}if(run){run.kx=clamp(x,-1,1);run.ky=clamp(y,-1,1)}};
 function letGo(){held.clear();drag=null;mdown=space=false;if(run){run.kx=run.ky=0;run.grip(false);for(let l=0;l<4;l++)run.untap(l)}taps.clear()}
 addEventListener('keydown',e=>{if((e.code==='Escape'||e.code==='KeyP')&&mode!=='cut'){if(mode==='run')pause();else if(mode==='pause')resume();return}
@@ -99,6 +99,7 @@ canvas.addEventListener('pointermove',e=>{if(mode!=='run'||auto||!drag||drag.id!
 function stroke(x,y){const d=drag,g=GAIN(),now=performance.now();run.aim(d.rx+(x-d.x0)*g);if(Math.abs(x-d.S[0][1])>8)learn.steer=1;
   // a flick: far enough up or down within a moment, and more up than sideways
   const S=d.S;S.push([now,x,y]);while(S.length>2&&now-S[0][0]>150)S.shift();const up=S[0][2]-y,sd=Math.abs(x-S[0][1]),th=FL();
+  {const sx=x-S[0][1];if(run.wall&&Math.abs(sx)>th&&sx*run.wall.side<0){run.jump();learn.kick++;S.length=0;S.push([now,x,y]);return}}
   if(up>th&&up>sd*1.1){if(d.u){d.u=0;d.by=S[0][2];run.jump();S.length=0;S.push([now,x,y])}}else if(up<th*.3)d.u=1;
   if(-up>th&&-up>sd*1.3){if(d.d){d.d=0;d.by=y;run.setDive(true);S.length=0;S.push([now,x,y])}}else if(-up<th*.3)d.d=1;
   // how high the hand is held above where its flick began
@@ -125,7 +126,7 @@ setLevel(level);$('#skip').onclick=skip;$('#own').onclick=pick;$('#file').onchan
 addEventListener('dragover',e=>e.preventDefault());addEventListener('drop',e=>{e.preventDefault();take(e.dataTransfer.files[0])});
 let noteTimer;function note(s,ms){clearTimeout(noteTimer);$('#note').textContent=s;$('#note').classList.toggle('on',!!s);if(ms)noteTimer=setTimeout(()=>note(''),ms)}
 // what to do is said once, just before it is needed, and not again after it has been done
-let hinted='';const HINT={steer:()=>touch?'Slide to steer':'Drag, or use the arrows, to steer',in:()=>touch?'Flick down on the light, and keep your finger there':'Press the down arrow on the light, and hold',jump:()=>'Flick up as the light ends',fly:()=>touch?'Keep your finger up to fly on':'Hold the up arrow to fly on',dive:()=>''};
+let hinted='';const HINT={steer:()=>touch?'Slide to steer':'Drag, or use the arrows, to steer',in:()=>touch?'Flick down on the light, and keep your finger there':'Press the down arrow on the light, and hold',jump:()=>'Flick up as the light ends',wall:()=>'Lean into the light on the wall',kick:()=>'Flick away from the wall',fly:()=>touch?'Keep your finger up to fly on':'Hold the up arrow to fly on',dive:()=>''};
 function hint(k){if(k===hinted)return;hinted=k;const e=$('#hint');if(k)e.textContent=HINT[k]();e.classList.toggle('on',!!k)}
 let multN=1;function showMult(){const m=run?.mult||1,e=$('#mult');if(m===multN)return;const up=m>multN;multN=m;e.textContent=m>1?'×'+m:'';if(up){e.classList.remove('pop');void e.offsetWidth;e.classList.add('pop')}}
 function setLevel(n){level=clamp(n,0,2);store.set('level',level);for(const b of document.querySelectorAll('#speed button'))b.setAttribute('aria-pressed',+b.value===level);$('#level').textContent=['Calm: wide light, wide ways through it','Quick: the light as the song pours it','Extreme: narrow ways through the light'][level];if(song){best();prep()}}
@@ -326,7 +327,7 @@ function frame(dt){if(!ready)return;if(mode!=='run'&&mode!=='pause'&&lanesOn){lx
 // ---------- go
 async function boot(){size();const F=document.fonts?.load?.('400 40px Josefin').catch(()=>{});let done=0;const step=p=>{done+=p;$('#bar').style.transform=`scaleX(${Math.min(1,done)})`};const I=async(n,o)=>{const t=tex(await loadImage(BASE+n),o);step(.07);return t};
   const[ld,gs,ta,tb_,nh,ao,cr,ca,s]=await Promise.all([loadImage(BASE+'land.png').then(i=>(step(.08),landTex(i))),I('grass.jpg',{wrap:1,an:touch?4:8}),I('trees_rgb.jpg'),I('trees_a.jpg'),I('ground_nh.jpg',{wrap:1,an:touch?4:8}),I('ground_ao.jpg',{wrap:1,an:4}),I('clouds_rgb.jpg'),I('clouds_a.jpg'),loadFirst().then(x=>(step(.1),x)),rabbit.load(BASE).then(()=>step(.42))]);U.tT.value=ld;U.tGrs.value=gs;U.tTree.value=ta;U.tTreeA.value=tb_;U.tG.value=nh;U.tAO.value=ao;U.tCloud.value=cr;U.tCloudA.value=ca;await F;setSong(s);
-  scene.add(slabs.mesh);room.scene.add(rabbit.root);flame.size(touch?128:176,touch?416:576);flame.iters=touch?10:14;ready=true;ui('title');$('#load').remove();window.__ready=true;
+  scene.add(slabs.mesh);scene.add(slabs.rock);room.scene.add(rabbit.root);flame.size(touch?128:176,touch?416:576);flame.iters=touch?10:14;ready=true;ui('title');$('#load').remove();window.__ready=true;
   // compile the world's shaders while the title is on screen, so the first second of the run is smooth
   if(!MANUAL)setTimeout(()=>{try{if(renderer.compileAsync)renderer.compileAsync(room.scene,cam).then(()=>renderer.compileAsync(scene,cam)).then(()=>prep(60)).catch(()=>{})}catch(e){}},300)}
 // everything the run needs goes to the graphics card once, unseen, so that the moment the record becomes the world does not stutter
