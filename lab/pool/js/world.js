@@ -293,7 +293,7 @@ export class World{
     const b2=[0,0,0,0],kind=(s,b,k)=>{c.get4(c.bi2,s,b2);const q=k();let z=0;for(const[w,n]of[[b[0],1],[b[1],2],[b2[0],3],[b2[1],4],[b2[2],5],[b2[3],6]]){z+=w;if(q<z)return n}return 0};
     const inGap=(s,m=0)=>{for(const q of[s-m,s,s+m])if(c.pos[clamp(Math.floor(q),0,c.N-1)*4+3]>1)return true;return false},pf=()=>4+Math.floor(r()*4);
     // ---- trees. Blossom stands close to the way, sometimes on both sides like a street; in the meadow a few old ones keep watch
-    const tree=(s,x,sz)=>{const b=c.get4(c.bio,s,bi),W=c.get4(c.shape,s,a)[1];if(a[2]<.75||c.standAt(s)>.12||inGap(s,12)||Math.abs(x)<W*.98+sz*.10&&!(Math.abs(x)>15&&c.burn(s,x)<-7&&c.burn(s+14,x)<-7&&c.burn(s-14,x)<-7)||s<14||s>c.N-60)return;const w=kind(s,b,r);if(w===6&&r()<.72)return;E.push({s,a:[s,x,-.12*sz,sz],b:[Math.floor(r()*4),r(),r(),w],x,sz,w})};
+    const tree=(s,x,sz)=>{const b=c.get4(c.bio,s,bi),W=c.get4(c.shape,s,a)[1];if(a[2]<.75||c.standAt(s)>.12||inGap(s,12)||Math.abs(x)<W*.98+sz*.10||s<14||s>c.N-60)return;const w=kind(s,b,r);if(w===6&&r()<.72)return;E.push({s,a:[s,x,-.12*sz,sz],b:[Math.floor(r()*4),r(),r(),w],x,sz,w})};
     const street=[];for(const m of c.plan.keys)if(m.type==='wall'&&m.v[1]>1.5)street.push([c.s(m.t),c.s(m.t+3.6*c.song.beat)]);
     // the measure of the song stands beside the way: a small cloud on either side for every beat, a pair of trees where a bar begins
     {const B=c.song.beat;for(let q=0;c.song.t0+q*B<c.end0-.2;q+=.5){const t=c.song.t0+q*B,s=c.s(t),one=q%4===0,f=c.flightAt(t);c.get4(c.shape,s,a);const W=a[1],up=c.standAt(s)>.12;for(const sd of[-1,1]){const z=(one?7.6:q%1?3.6:5.4)+r()*1.6;if(f&&q%1)continue;
@@ -303,7 +303,6 @@ export class World{
     for(let s=20;s<c.N-60;s+=4.2){const b=c.get4(c.bio,s,bi),dens=(c.get4(c.bi2,s,b2),.10+.55*b[0]+.46*b[1]+.30*b2[0]+.40*b2[1]+.44*b2[2]),W=c.get4(c.shape,s,a)[1];const st=street.some(q=>s>q[0]&&s<q[1]);
       if(st&&b[0]+b[1]+b2[1]+b2[2]>.4){for(const sd of[-1,1])if(r()<.80)tree(s+r()*3,sd*(W*(1.02+r()*.22)),11+r()*5)}
       if(r()<dens)tree(s+r()*4,(r()<.5?-1:1)*(W*1.06+Math.pow(r(),1.6)*30),8+r()*7);if(r()<dens*.9)tree(s+r()*4,(r()<.5?-1:1)*(W*1.4+18+r()*70),9+r()*8);
-      if(r()<.30)tree(s+r()*4,(r()<.5?-1:1)*(16+r()*28),7+r()*6);
       if(r()<.05){const sd=r()<.5?-1:1,x0=W*1.5+r()*50,n=3+Math.floor(r()*5);for(let i=0;i<n;i++)tree(s+(r()*2-1)*13,sd*(x0+(r()*2-1)*10),7+r()*8)}}
     {const rn=rng(91);for(const R of c.roads)for(let q=R.s0+14+rn()*20;q<R.s1-14;q+=16+rn()*34){const b=c.get4(c.bio,q,bi),sd=rn()<.5?-1:1,w=kind(q,b,rn)||(rn()<.12?1:0),sz=6+rn()*5,x=R.x+sd*(R.w*.86);E.push({s:q,a:[q,x,R.h(q)-.05*sz,sz],b:[Math.floor(rn()*4),rn(),rn(),w],x,sz,w})}
       for(const A of c.ascents){const s0=c.s(A.t0)-40,s1=c.s(A.te)+60;for(let q=s0;q<s1;q+=12){const sd=rn()<.5?-1:1,z=7+rn()*17,y=10+rn()*(A.Y[A.top]+16);P.push({s:q,a:[q,sd*(34+z+rn()*rn()*95),y,z],b:[pf(),rn(),1.4,0]})}}}

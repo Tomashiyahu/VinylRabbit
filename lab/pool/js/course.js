@@ -105,7 +105,7 @@ export class Course{
       if(m.gap){const a=sL+4,b=m.final?N+99:sE-v*.10-6;if(b-a>30){this.gaps.push([a,b]);for(let i=Math.max(0,Math.floor(a));i<Math.min(N,b);i++){const q=Math.min(smooth(a,a+16,i),1-smooth(b-16,b,i));this.pos[i*4+3]=Math.max(this.pos[i*4+3],115*q)}}}}
     // ---- the drummer walks ahead of us: every kick of the song is a dip in the ground, and between two of them it swells
     {const K=(song.events?.kick||[]).filter(k=>k[1]>.3);this.dips=[];for(let j=0;j<K.length-1;j++){const[t0,g]=K[j],t1=K[j+1][0],d=t1-t0;if(d<.26||d>1.5*B+.3||t1>this.end0-B)continue;const q=shapeOf(song).at((t0+t1)/2);if(q.k==='break'||q.k==='intro'||q.hush)continue;
-        const sa=this.s(t0),sb=this.s(t1);if(this.flights.some(m=>sb>m.s-m.Lr-2&&sa<m.sE+this.v(m.e)*.42)||this.walls.some(w=>t1>w.t-.2*B&&t0<w.e+.2*B))continue;const A=clamp((sb-sa)*.030,.45,1.25)*(.5+.65*q.e)*Math.min(1,g+.25);this.dips.push(t0);for(let i=Math.ceil(sa);i<sb;i++)add(i,A*Math.sin(Math.PI*(i-sa)/(sb-sa))**2)}}
+        const sa=this.s(t0),sb=this.s(t1);if(this.flights.some(m=>sb>m.s-m.Lr-2&&sa<m.sE+this.v(m.e)*.42)||this.walls.some(w=>t1>w.t-.2*B&&t0<w.e+.2*B))continue;const A=.30*(.5+.65*q.e)*Math.min(1,g+.25);this.dips.push(t0);for(let i=Math.ceil(sa);i<sb;i++)add(i,A*Math.sin(Math.PI*(i-sa)/(sb-sa))**2)}}
     buildRelief(this,song);this.layRoads()}
   // the lie of the land, smoothed over: what everything high above is measured from
   layRoads(){this.lie=new Float32Array(Math.ceil(this.N/3)+1)}
@@ -127,6 +127,8 @@ export class Course{
   ground(s,x){const k=this.get4(this.kick,s,this._b||(this._b=[0,0,0,0])),a=Math.abs(x),t=clamp((x+12)/8,0,2.999),i=Math.floor(t),f=smooth(0,1,t-i);return relAt(this.rel,s,x,0)+lerp(k[i],k[i+1],f)*(1-smooth(14,22,a))-this.gapAt(s)}
   // how many metres inside the burn a place on the land is; less than nothing: outside
   burn(s,x){return relAt(this.rel,s,x,1)}
+  // how far the way goes to the left and to the right
+  edges(s,o){const u=clamp(s/2,0,this.BL.length-1.001),i=Math.floor(u),f=u-i;o[0]=-(this.BL[i]*(1-f)+this.BL[i+1]*f);o[1]=this.BR[i]*(1-f)+this.BR[i+1]*f;return o}
   gapAt(s){s=clamp(s/DS,0,this.N-1.001);const i=Math.floor(s);return this.pos[i*4+3]+(this.pos[i*4+7]-this.pos[i*4+3])*(s-i)}
 }
 
