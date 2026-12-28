@@ -48,7 +48,7 @@ async function ownSong(ab,name,progress){const b=await decode(ab);const x=mono(b
 function setSong(s){song=s;course=new Course(s,planMoves(s));addPlatforms(s,course);world.setCourse(course);roads.build(course);slabs.build(course);U.uSr.value=0;
   {const m=s.title.match(/^(.+?)\s+[-–—]\s+(.+)$/);room.label(m?m[2]:s.title,s.by!=='Your song'?s.by:m?m[1]:'')}$('#track').textContent=s.title;$('#by').textContent=s.by;best();made='';prep()}
 const bkey=()=>song.id+'@'+LEVELS[level].name;
-function best(){const b=store.get('pool2',{})[bkey()];$('#best').textContent=b?`Best on ${LEVELS[level].name}: ${b}%`:''}
+function best(){const b=store.get('pool3',{})[bkey()];$('#best').textContent=b?`Best on ${LEVELS[level].name}: ${b}%`:''}
 
 // ---------- state
 let last=performance.now(),spin=null,mode='load',T=0,run=null,auto=null,tr=0,shot=0,hist=[],camS={x:0,h:0,dip:0,dv:0,fov:0,fl:0,look:0,roll:0},sunA=null,rip=0,lastBeat=-1,secKind='',secN=0,ph=0,lastBar=-1;
@@ -63,7 +63,7 @@ function begin(){if(made===want()){fresh();return}chart=makeChart(song,course,{a
 let prepT=0;function prep(ms=350){clearTimeout(prepT);prepT=setTimeout(()=>{if(mode!=='title'||!ready||!song)return;try{begin();warm();if(!MANUAL&&!sound.ctx)readySong(songs.first).catch(()=>{});if(!MANUAL)bench()}catch(e){console.error(e)}},ms)}
 function bench(){const g=renderer.getContext(),px=new Uint8Array(4),c=cam.clone(),go=()=>{renderer.setRenderTarget(post.main);renderer.render(scene,c);g.readPixels(0,0,1,1,g.RGBA,g.HALF_FLOAT,new Uint16Array(4));g.finish();g.getError()};c.position.set(0,6,10);c.lookAt(0,3,-30);c.updateMatrixWorld();c.matrixWorldInverse.copy(c.matrixWorld).invert();U.uSr.value=course.s(8);U.uCr.value.set(...course.frame(U.uSr.value,F0).p);U.uK.value=1;world.update(U.uSr.value);roads.update(U.uSr.value);go();const t=performance.now();for(let i=0;i<3;i++)go();const ms=(performance.now()-t)/3;renderer.setRenderTarget(null);if(ms>9&&!bench.done){bench.done=true;q=clamp(Math.sqrt(9/ms),.5,1)*Math.min(1,qMax);if(ms>16)world.thin(.75);size()}}
 let chart=null;
-function fresh(){course.flights.forEach(f=>f.low=0);run=new Run(course,chart);run.wAll=chart.total;T=AGAIN;run.t=T;dw=null;auto=Q.has('auto')?new Auto(run,JSON.parse(Q.get('auto')||'{}')):null;hist=[];fx.sparks=[];fx.bursts=[];fx.dusts=[];camS={dip:0,dv:0,fl:0};U.uRecF.value=U.uRecH.value=0;U.uBloom.value.set(0,9,0,0);sunA=null;lastBeat=-1;lastBar=-1;secKind='';secN=0;drag=null;rw=null;held.clear();learn={in:0,wall:0,slide:0,fly:0,press:0,let:0,up:0,jump:0,steer:0};flame.reset();for(const r of U.uRip.value)r.z=9;mood.go(moodOf('intro',course.landAt(0)),1);st.landT=9;st.poseW=0;ph=0;showMult()}
+function fresh(){course.flights.forEach(f=>f.low=0);run=new Run(course,chart);run.wAll=chart.total;T=AGAIN;run.t=T;dw=null;auto=Q.has('auto')?new Auto(run,JSON.parse(Q.get('auto')||'{}')):null;hist=[];fx.sparks=[];fx.bursts=[];fx.dusts=[];camS={dip:0,dv:0,fl:0};U.uRecF.value=U.uRecH.value=0;U.uBloom.value.set(0,9,0,0);sunA=null;lastBeat=-1;lastBar=-1;secKind='';secN=0;drag=null;rw=null;held.clear();learn={in:0,slide:0,fly:0,slam:0,jump:0,steer:0};flame.reset();for(const r of U.uRip.value)r.z=9;mood.go(moodOf('intro',course.landAt(0)),1);st.landT=9;st.poseW=0;ph=0;showMult()}
 async function play(){if(mode==='busy')return;const from=mode;askTilt();clearTimeout(prepT);sound.ensure();sound.ctx.resume?.();if(!song.parts){ui('busy');cut.load=.3;try{await readySong(song)}catch(e){console.error(e);ui(from);note('The song did not load. Check the connection and press Play again.',4000);return}}
   sound.load(song.parts||{bed:null},song.trim||0);begin();if(from==='title'){tr=0;steps=[];cut.f0=cut.fill||0;cut.b0=cut.busy||0;cut.fill=cut.busy=0;sound.crackle(.5);ui('cut')}else start()}
 // from the scene, the run begins at the very moment of the landing; the scene is then drawn around it until nothing of it is left
@@ -73,20 +73,20 @@ function skip(){if(mode==='cut'&&tr<AT.land-.2){sound.stop();flame.reset();tr=AT
 function pause(){if(mode!=='run')return;ui('pause');sound.pause();letGo()}
 function resume(){if(mode!=='pause')return;ui('run');sound.resume()}
 function home(){sound.stop();sound.ctx?.resume();ui('title');cut.t0=shot;cut.fill=cut.busy=0;flame.reset();best();prep(900)}
-function finish(){ui('done');resT=run.share;cut.t0=shot;cut.fill=cut.busy=0;sound.crackle(.35);const a=Math.round(run.share*100),B=store.get('pool2',{}),old=B[bkey()]||0;if(a>old&&!auto){B[bkey()]=a;store.set('pool2',B)}
+function finish(){ui('done');resT=run.share;cut.t0=shot;cut.fill=cut.busy=0;sound.crackle(.35);const a=Math.round(run.share*100),B=store.get('pool3',{}),old=B[bkey()]||0;if(a>old&&!auto){B[bkey()]=a;store.set('pool3',B)}
   const up=level<2&&a>=88&&!run.lost;$('#acc').textContent=a+'%';$('#d-line').textContent=(a>=99.5?`Every light of ${song.title}.`:a>=88?`You flew ${song.title} almost whole.`:a>=70?'Most of the song was yours.':a>=45?'You have half of it. The rest is still up there.':'Dive into the burned light, and stay in it.')+(up?` Now try it at ${LEVELS[level+1].name}.`:'');
-  $('#d-more').textContent=`${Math.round(run.points).toLocaleString('en')} points, ${run.got||0} leaps on the beat, ${run.cnt&&run.cnt.up||0} islands, ${run.gemN} diamonds`;sound.stop();sound.wind(0,0)}
+  $('#d-more').textContent=`${Math.round(run.points).toLocaleString('en')} points, ${run.got||0} leaps on the line, ${run.cnt&&run.cnt.up||0} islands, ${run.gemN} diamonds`;sound.stop();sound.wind(0,0)}
 
 // ---------- hands
 // A finger swipes toward the next light, and stays down to hold on to a stream; between lights it simply leads the rabbit. The mouse points, its button takes the light on the beat.
 // Arrows are swipes, two together a slanted one; Space takes the light on the beat
-const LK={KeyA:0,KeyS:1,KeyD:2,KeyF:3,KeyH:0,KeyJ:1,KeyK:2,KeyL:3},KEYS={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,1],ArrowDown:[0,-1]},held=new Map();let drag=null,ptr=null,mdown=false,space=false,learn={in:0,wall:0,slide:0,fly:0,press:0,let:0,up:0,jump:0,steer:0};
+const LK={KeyA:0,KeyS:1,KeyD:2,KeyF:3,KeyH:0,KeyJ:1,KeyK:2,KeyL:3},KEYS={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,1],ArrowDown:[0,-1]},held=new Map();let drag=null,ptr=null,mdown=false,space=false,learn={in:0,slide:0,fly:0,slam:0,jump:0,steer:0};
 const lean=()=>{let x=0,y=0;for(const k of held.keys()){x+=KEYS[k][0];y+=KEYS[k][1]}if(run){run.kx=clamp(x,-1,1);run.ky=clamp(y,-1,1)}};
 function letGo(){held.clear();drag=null;mdown=space=false;if(run){run.kx=run.ky=0;run.grip(false);for(let l=0;l<4;l++)run.untap(l)}taps.clear()}
 addEventListener('keydown',e=>{if((e.code==='Escape'||e.code==='KeyP')&&mode!=='cut'){if(mode==='run')pause();else if(mode==='pause')resume();return}
   if(mode==='run'){if(LK[e.code]!==undefined){e.preventDefault();if(!e.repeat&&!auto){kb=true;run.tap(LK[e.code])}return}const d=KEYS[e.code];if(d||e.code==='Space'){e.preventDefault();if(e.repeat||auto)return;kb=true;if(d&&d[0])run.tx=null;if(e.code==='Space'||d&&d[1]>0)run.jump();else if(d&&d[1]<0){run.grip(true);run.setDive(true)}if(d){held.set(e.code,T);lean()}}}
   else if(mode==='cut'&&['Escape','Enter','Space'].includes(e.code)){e.preventDefault();if(tr>.4)skip()}else if(mode==='title'){if(e.code==='Enter'&&document.activeElement===document.body)play();else if(['Digit1','Digit2','Digit3'].includes(e.code))setLevel(+e.code.slice(5)-1)}});
-addEventListener('keyup',e=>{if(run&&LK[e.code]!==undefined&&!auto)run.untap(LK[e.code]);if(run&&KEYS[e.code]&&KEYS[e.code][1]<0){run.setDive(false);if(!drag)run.grip(false)}if(held.delete(e.code))lean()});
+addEventListener('keyup',e=>{if(run&&LK[e.code]!==undefined&&!auto)run.untap(LK[e.code]);if(run&&KEYS[e.code]&&KEYS[e.code][1]<0){if(!drag)run.grip(false)}if(held.delete(e.code))lean()});
 // how many metres one pixel is, at the distance of the rabbit
 const mpp=()=>2*Math.tan(cam.fov*Math.PI/360)*(camS.dist||9)/H;
 // Two hands. The bottom of the picture is four strings for the hand that plays. All the rest is for the hand that moves: sideways it leads the rabbit as far as it has gone itself,
@@ -94,13 +94,15 @@ const mpp=()=>2*Math.tan(cam.fov*Math.PI/360)*(camS.dist||9)/H;
 let kb=false;const FL=()=>Math.max(26,Math.min(W,H)*.05),GAIN=()=>22/clamp(W*.55,210,560),taps=new Map();
 const strip=()=>{if(W<H){const h=Math.max(116,H*.21);return{x:0,y:H-h,w:W,h}}if(touch){const h=Math.max(108,H*.38);return{x:0,y:H-h,w:W*.46,h}}const w=Math.min(440,W*.5),h=Math.max(88,H*.16);return{x:(W-w)/2,y:H-h,w,h}};
 const laneAt=()=>-1;
-canvas.addEventListener('pointerdown',e=>{if(mode!=='run'||auto)return;e.preventDefault();const l=laneAt(e.clientX,e.clientY);if(l>=0){taps.set(e.pointerId,l);run.tap(l);learn.tap++;return}if(drag)return;try{canvas.setPointerCapture(e.pointerId)}catch(_){}kb=false;drag={id:e.pointerId,x0:e.clientX,S:[[performance.now(),e.clientX,e.clientY]],u:1,d:1};run.grip(true)});
-canvas.addEventListener('pointermove',e=>{if(mode!=='run'||auto||!drag||drag.id!==e.pointerId)return;const L=e.getCoalescedEvents?.()||[];for(const q of L.length?L:[e])stroke(q.clientX,q.clientY)});
+canvas.addEventListener('pointerdown',e=>{if(mode!=='run'||auto)return;e.preventDefault();const l=laneAt(e.clientX,e.clientY);if(l>=0){taps.set(e.pointerId,l);run.tap(l);learn.tap++;return}if(drag)return;try{canvas.setPointerCapture(e.pointerId)}catch(_){}kb=false;drag={id:e.pointerId,x0:e.clientX,S:[[e.timeStamp,e.clientX,e.clientY]],u:1,d:1};run.grip(true)});
+canvas.addEventListener('pointermove',e=>{if(mode!=='run'||auto||!drag||drag.id!==e.pointerId)return;const L=e.getCoalescedEvents?.()||[];for(const q of L.length?L:[e])stroke(q.clientX,q.clientY,q.timeStamp||e.timeStamp)});
 // how far the land moves under a finger: in the light a hand's breadth is the whole valley
-function stroke(x,y){const d=drag,now=performance.now(),S=d.S,g=GAIN()*(run.sear?1.9:run.light?1.25:1.05);run.steer((x-(d.lx??d.x0))*g);d.lx=x;if(Math.abs(x-d.x0)>8)learn.steer=1;if(run.sear&&run.S>.6)learn.slide=2;
-  // a flick: far enough up or down within a moment. Upward it may slant: that is where the leap goes
+function stroke(x,y,now){const d=drag,S=d.S,g=GAIN()*(run.sear?1.9:run.light?1.25:1.05);run.steer((x-(d.lx??d.x0))*g);d.lx=x;if(Math.abs(x-d.x0)>8)learn.steer=1;if(run.sear&&run.S>.6)learn.slide=2;
+  // a flick: far enough up or down within a moment. Upward it may slant: that is where the leap goes. How fast the finger goes is how hard it throws, and the finger is still speeding up when the leap begins, so for a moment longer it is listened to
   S.push([now,x,y]);while(S.length>2&&now-S[0][0]>150)S.shift();const up=S[0][2]-y,dx=x-S[0][1],sd=Math.abs(dx),th=FL();
-  if(up>th&&up>sd*(run.sear?.62:.8)){if(d.u){d.u=0;run.jump(dx/up);S.length=0;S.push([now,x,y])}}else if(up<th*.3)d.u=1;
+  let a=S[0];for(const q of S)if(now-q[0]>=28)a=q;const vy=(a[2]-y)/Math.max(8,now-a[0]),vx=(x-a[1])/Math.max(8,now-a[0]),pw=clamp((Math.hypot(vx,Math.max(0,vy))-.35)/1.9,.12,1);
+  if(d.jt&&now-d.jt<150&&vy>.2)run.boost(vx/Math.max(.25,vy),pw);
+  if(up>th&&up>sd*(run.sear?.62:.8)){if(d.u){d.u=0;d.jt=now;run.jump(dx/up,pw);S.length=0;S.push([now,x,y])}}else if(up<th*.3&&!(d.jt&&now-d.jt<150))d.u=1;
   if(-up>th&&-up>sd*.9){if(d.d){d.d=0;run.setDive(true);S.length=0;S.push([now,x,y])}}else if(-up<th*.3)d.d=1}
 // ---------- the phone itself is a second hand: tilted to a side it runs to that side, in the grass and in the air
 const tilt={on:false,base:0,n:0,v:0};
@@ -124,10 +126,10 @@ setLevel(level);$('#skip').onclick=skip;$('#own').onclick=pick;$('#file').onchan
 addEventListener('dragover',e=>e.preventDefault());addEventListener('drop',e=>{e.preventDefault();take(e.dataTransfer.files[0])});
 let noteTimer;function note(s,ms){clearTimeout(noteTimer);$('#note').textContent=s;$('#note').classList.toggle('on',!!s);if(ms)noteTimer=setTimeout(()=>note(''),ms)}
 // what to do is said once, just before it is needed, and not again after it has been done
-let hinted='';const HINT={steer:()=>touch?'Slide to steer':'Drag, or use the arrows, to steer',press:()=>touch?'Hold: press down into the slope':'Hold the down arrow: press into the slope',let:()=>'Let go on the rise, and fly',in:()=>'Flick down into the light',wall:()=>'Lean into the light on the wall',slide:()=>'Slide from side to side: that is your swing',jump:()=>'Flick up before the light ends',up:()=>'Flick up and hold: fly as light',fly:()=>'Keep holding to drift on'};
+let hinted='';const HINT={steer:()=>touch?'Slide to steer':'Drag, or use the arrows, to steer',slam:()=>touch?'Flick down: land on the falling slope':'Down arrow: land on the falling slope',in:()=>touch?'Flick down into the light':'Down arrow: into the light',slide:()=>'Slide from side to side',jump:()=>'Flick up at the line: harder is higher',fly:()=>touch?'Hold: drift on as light':'Hold the up arrow: drift on as light'};
 function hint(k){if(k===hinted)return;hinted=k;const e=$('#hint');if(k)e.textContent=HINT[k]();e.classList.toggle('on',!!k)}
 let multN=1;function showMult(){const m=run?.mult||1,e=$('#mult');if(m===multN)return;const up=m>multN;multN=m;e.textContent=m>1?'×'+m:'';if(up){e.classList.remove('pop');void e.offsetWidth;e.classList.add('pop')}}
-function setLevel(n){level=clamp(n,0,2);store.set('level',level);for(const b of document.querySelectorAll('#speed button'))b.setAttribute('aria-pressed',+b.value===level);$('#level').textContent=['Calm: wide light on the way','Quick: the light as the song pours it','Extreme: the light draws in'][level];if(song){best();prep()}}
+function setLevel(n){level=clamp(n,0,2);store.set('level',level);for(const b of document.querySelectorAll('#speed button'))b.setAttribute('aria-pressed',+b.value===level);$('#level').textContent=['Calm: wide light, easy lines','Quick: the light as the song pours it','Extreme: the light draws in'][level];if(song){best();prep()}}
 for(const b of document.querySelectorAll('#speed button'))b.onclick=()=>setLevel(+b.value);
 
 // ---------- picture
@@ -182,21 +184,21 @@ function frameRun(dt){
       const lx=clamp(run.lat,-40,40)*.35;for(let i=0;i<8;i++){const a=rnd(0,6.28),q=rnd(4,14);fx.spark(at,dirv(f,Math.cos(a)*q+lx,Math.sin(a)*q,rnd(-3,3),tmp),rnd(.25,.5),rnd(.10,.22))}}
     else if(e.type==='miss'){}
     else if(e.type==='gem'){camS.kick=Math.max(camS.kick||0,.10);const at=dirv(f,run.x,run.H+.9,0,tmp3).clone();for(let i=0;i<3;i++)fx.spark(at,dirv(f,rnd(-5,5),rnd(3,9),rnd(-2,4),tmp),rnd(.25,.4),rnd(.08,.16))}
-    else if(e.type==='light'){learn.fly++;learn.up++;fx.burst(center,1.8);camS.sur=2;camS.push=Math.max(camS.push||0,.5);camS.fl=Math.max(camS.fl,.2);if(touch)navigator.vibrate?.(10)}
+    else if(e.type==='light'){learn.fly++;fx.burst(center,1.8);camS.sur=2;camS.push=Math.max(camS.push||0,.5);camS.fl=Math.max(camS.fl,.2);if(touch)navigator.vibrate?.(10)}
     // the sun pulses: the record flares, a wave of its light goes over the land, and the burn glows
     else if(e.type==='pulse'){slabs.uPulse.value=1;U.uRecH.value=1;U.uDropW.value.set(4,(e.first?1.3:.8)*soft);if(e.first){U.uBloom.value.set(s+30,0,1.2,0);post.fin.uniforms.uFlash.value=Math.max(post.fin.uniforms.uFlash.value,.22*soft);camS.fl=Math.max(camS.fl,.3)}camS.kick=Math.max(camS.kick||0,.35)}
     else if(e.type==='bounce'){fx.burst(center,2.0);camS.push=Math.max(camS.push||0,.5);camS.dv-=1.6;strew(10,9,10);if(touch)navigator.vibrate?.(12)}
-    else if(e.type==='hop'){learn.let++;camS.push=Math.max(camS.push||0,.012*e.up);strew(5,6,6)}
+    else if(e.type==='hop'){camS.push=Math.max(camS.push||0,.012*e.up);strew(5,6,6)}
     else if(e.type==='bump'){camS.shk=Math.max(camS.shk||0,.35);camS.kick=Math.max(camS.kick||0,.3)}
     // a slope caught: the fall turns into speed
-    else if(e.type==='surge'){const q=e.q||.3;camS.push=Math.max(camS.push||0,.25+.7*q);camS.sur=Math.max(camS.sur||0,.8+1.6*q);camS.kick=Math.max(camS.kick||0,.5*q);if(q>.42){fx.burst(center,1+q);ripple(s,run.x,.6+.6*q);strew(6+Math.round(12*q),9,8)}if(touch)navigator.vibrate?.(6+8*q)}
-    else if(e.type==='enter'){learn.in++;learn.wall++;fx.burst(center,1.6);camS.sur=1.8;camS.push=Math.max(camS.push||0,.45);camS.kick=.4;ripple(s,run.x,.8);if(touch)navigator.vibrate?.(8)}
+    else if(e.type==='surge'){const q=e.q||.3;if(q>.5)learn.slam++;camS.push=Math.max(camS.push||0,.25+.7*q);camS.sur=Math.max(camS.sur||0,.8+1.6*q);camS.kick=Math.max(camS.kick||0,.5*q);if(q>.42){fx.burst(center,1+q);ripple(s,run.x,.6+.6*q);strew(6+Math.round(12*q),9,8)}if(touch)navigator.vibrate?.(6+8*q)}
+    else if(e.type==='enter'){learn.in++;fx.burst(center,1.6);camS.sur=1.8;camS.push=Math.max(camS.push||0,.45);camS.kick=.4;ripple(s,run.x,.8);if(touch)navigator.vibrate?.(8)}
     else if(e.type==='exit'){if(e.why!=='end')camS.kick=.25}
     else if(e.type==='dash'){learn.dash=(learn.dash||0)+1;camS.sur=2.2;camS.push=Math.max(camS.push||0,.55);camS.fl=Math.max(camS.fl,.2);if(touch)navigator.vibrate?.(6)}
     else if(e.type==='arm'){camS.kick=Math.max(camS.kick||0,.2)}
     else if(e.type==='empty'){camS.shk=Math.max(camS.shk||0,.6)}
     // the light lets go: everything it held goes out behind the rabbit, and the world with it
-    else if(e.type==='throw'){learn.jump++;const at=dirv(f,run.x,run.H+FEET,0,tmp3).clone(),l=Math.hypot(e.vx,e.vz)||1;for(let i=0;i<22;i++){const a=rnd(-.75,.75),q=rnd(6,24),c=Math.cos(a),z=Math.sin(a),dx=-(e.vx*c-e.vz*z)/l,dy=-(e.vx*z+e.vz*c)/l;fx.spark(at,dirv(f,dx*q,dy*q,rnd(-6,8),tmp),rnd(.3,.7),rnd(.10,.24))}fx.burst(at,1.9);ripple(s,run.x,.8);camS.sur=2.4;camS.push=Math.max(camS.push||0,.62+.35*(e.n.pw-1));camS.fl=Math.max(camS.fl,.35);camS.kick=.7;U.uDropW.value.set(4,Math.max(U.uDropW.value.y*.5,.8*soft));if(e.far&&!calm)spin={t:0,d:e.vx<0?-1:1,n:1,L:.72};if(touch)navigator.vibrate?.(14)}
+    else if(e.type==='throw'){learn.jump++;const at=dirv(f,run.x,run.H+FEET,0,tmp3).clone(),l=Math.hypot(e.vx,e.vz)||1;for(let i=0;i<22;i++){const a=rnd(-.75,.75),q=rnd(6,24),c=Math.cos(a),z=Math.sin(a),dx=-(e.vx*c-e.vz*z)/l,dy=-(e.vx*z+e.vz*c)/l;fx.spark(at,dirv(f,dx*q,dy*q,rnd(-6,8),tmp),rnd(.3,.7),rnd(.10,.24))}fx.burst(at,1.9);ripple(s,run.x,.8);camS.sur=2.4;camS.push=Math.max(camS.push||0,.40+.55*e.pw+.3*(e.tm||0));camS.fl=Math.max(camS.fl,.18+.35*(e.tm||0));if(e.tm>.35){U.uRecH.value=1;slabs.uPulse.value=Math.max(slabs.uPulse.value,.5+.5*e.tm);U.uBloom.value.set(s+6,0,.8,0)}camS.kick=.7;U.uDropW.value.set(4,Math.max(U.uDropW.value.y*.5,.8*soft));if(e.far&&!calm)spin={t:0,d:e.vx<0?-1:1,n:1,L:.72};if(touch)navigator.vibrate?.(14)}
     else if(e.type==='leap'){learn.jump++;camS.sur=1.2;camS.push=.3;camS.dv-=1.6;camS.kick=Math.max(camS.kick||0,.3);strew(14,9,10);ring(12,6,13,5);ripple(s,run.x,.7)}
     else if(e.type==='through'){learn.hold++;fx.burst(center,1.5);camS.sur=1.6;camS.push=.6;}
     else if(e.type==='up'){learn.up++;U.uDropW.value.set(4,1.6*soft);U.uBloom.value.set(s+4,0,1.1,0)}
@@ -263,7 +265,7 @@ function frameRun(dt){
   const wh=t>song.dur-.75?smooth(song.dur-.75,song.dur,t):0;if(dw){const g=smooth(.5,2.2,dw.d);fu.uBoost.value*=g;fu.uFlash.value=Math.max(fu.uFlash.value,Math.exp(-dw.d*5)*.5*soft);const bb=dw.S.bars;fu.uBars.value=bb>.001?bb:-.1}else fu.uBars.value=camS.bars>.01?camS.bars*.075:-.1;fu.uFadeC.value.setRGB(.80,.90,1.);fu.uFade.value=Math.max(wh,smooth(.7,0,shot-t0fade));
   {place(course.frame(sa,FA),0,ga+2,tmp).project(cam);fu.uC.value.x+=(clamp(tmp.x*.5+.5,.3,.7)-fu.uC.value.x)*Math.min(1,dt*6);fu.uC.value.y+=(clamp(tmp.y*.5+.5,.35,.72)-fu.uC.value.y)*Math.min(1,dt*6);const p=tmp.copy(rabbit.pos).addScaledVector(cam.up,.5);const dz=Math.max(2,-tmp2.copy(p).applyMatrix4(cam.matrixWorldInverse).z);p.project(cam);fu.uM.value.set(p.x*.5+.5,p.y*.5+.5);fu.uMR.value=2.3/(2*dz*Math.tan(cam.fov*Math.PI/360));
    const q=tmp.copy(cam.position).addScaledVector(U.uSun.value,1000);tmp2.copy(q).applyMatrix4(cam.matrixWorldInverse);q.project(cam);const vis=tmp2.z<0?smooth(1.7,.8,Math.max(Math.abs(q.x),Math.abs(q.y))):0;fu.uSunP.value.set(clamp(q.x*.5+.5,-.3,1.3),clamp(q.y*.5+.5,-.3,1.3));fu.uRay.value+=(vis*(.70+.45*U.uBeat.value+.4*run.flowS)-fu.uRay.value)*Math.min(1,dt*5)}
-  if(run.vP<-6&&run.press)learn.press+=dt*1.5;{const c=run.cue,k=c&&(learn[c]??9)<(c==='in'?3:2)?c:t<song.t0+5&&!learn.steer?'steer':'';hint(auto||dw?'':k)}if(t>=song.dur+.05)finish()}
+  {const c=run.cue,k=c&&(learn[c]??9)<(c==='in'?3:2)?c:t<song.t0+5&&!learn.steer?'steer':'';hint(auto||dw?'':k)}if(t>=song.dur+.05)finish()}
 let skipT=false,rwT=9,lastCk=null,lastN=0;
 // the voice, brought into the octave where a small bell can sing it
 const voiceNote=p=>{while(p<69)p+=12;while(p>86)p-=12;return p};
